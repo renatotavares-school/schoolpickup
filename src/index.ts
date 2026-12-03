@@ -1,0 +1,220 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { neon } from '@neondatabase/serverless';
+
+type Env = {
+  DATABASE_URL: string;
+  JWT_SECRET: string;
+  BOOTSTRAP_SECRET: string;
+  APP_ORIGIN: string;
+  TOKEN_TTL_SECONDS?: string;
+};
+type Claims = { sub: string; school: string; role: 'admin'|'gate'|'guardian'; exp: number };
+type Vars = { claims: Claims };
+const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+
+const enc = new TextEncoder();
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
+const json = (c:any, body:any, status=200) => c.json(body,status);
+const db = (env:Env) => neon(env.DATABASE_URL);
+const hashPassword = async (password:string, salt?:Uint8Array) => {
+  const actualSalt=salt ?? crypto.getRandomValues(new Uint8Array(16));
+  const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:actualSalt,iterations:310000,hash:'SHA-256'},key,256);
+  return {salt:b64u(actualSalt),hash:b64u(new Uint8Array(bits))};
+};
+const verifyPassword = async (password:string,salt:string,expected:string) => {
+  const got=await hashPassword(password,unb64u(salt));
+  const a=enc.encode(got.hash),b=enc.encode(expected);
+  if(a.length!==b.length)return false;
+  let diff=0; for(let i=0;i<a.length;i++) diff|=a[i]^b[i];
+  return diff===0;
+};
+const sign = async (claims:Claims, secret:string) => {
+  const head=b64u(enc.encode(JSON.stringify({alg:'HS256',typ:'JWT'})));
+  const body=b64u(enc.encode(JSON.stringify(claims)));
+  const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sig=await crypto.subtle.sign('HMAC',key,enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64u(new Uint8Array(sig))}`;
+};
+const verify = async (token:string,secret:string):Promise<Claims|null> => {
+  try {
+    const [h,p,s]=token.split('.');
+    const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+    const ok=await crypto.subtle.verify('HMAC',key,unb64u(s),enc.encode(`${h}.${p}`));
+    if(!ok)return null;
+    const c=JSON.parse(new TextDecoder().decode(unb64u(p))) as Claims;
+    return c.exp>Date.now()/1000?c:null;
+  } catch { return null; }
+};
+const auth = async (c:any,next:any) => {
+  const token=(c.req.header('authorization')||'').replace(/^Bearer\s+/i,'');
+  const claims=await verify(token,c.env.JWT_SECRET);
+  if(!claims)return json(c,{error:'Sessão inválida ou expirada.'},401);
+  c.set('claims',claims); return next();
+};
+const role = (...roles:Claims['role'][]) => async (c:any,next:any) => {
+  if(!roles.includes(c.get('claims').role))return json(c,{error:'Sem permissões para esta operação.'},403);
+  return next();
+};
+const audit = async (sql:any,school:string,actor:string|null,action:string,entity:string,id:string|null,metadata={}) => {
+  await sql.query('INSERT INTO school_pickup.audit_logs (school_id,actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,$2,$3,$4,$5,$6::jsonb)',[school,actor,action,entity,id,JSON.stringify(metadata)]);
+};
+app.use('*',async(c,next)=>{
+  const origin=c.env.APP_ORIGIN;
+  return cors({origin:origin==='*'?'*':origin,allowMethods:['GET','POST','PATCH','DELETE','OPTIONS'],allowHeaders:['Content-Type','Authorization'],maxAge:86400})(c,next);
+});
+app.get('/health',c=>json(c,{ok:true,service:'school-pickup-api'}));
+
+/** One-time setup. Remove/disable this route immediately after provisioning the first admin. */
+app.post('/v1/bootstrap',async c=>{
+  const secret=c.req.header('x-bootstrap-secret');
+  if(!secret || secret!==c.env.BOOTSTRAP_SECRET)return json(c,{error:'Não autorizado.'},401);
+  const sql=db(c.env), body=await c.req.json<any>();
+  const {schoolName,adminName,email,password}=body;
+  if(!schoolName||!adminName||!email||!password||String(password).length<12)return json(c,{error:'Indique escola, nome, email e password com pelo menos 12 caracteres.'},400);
+  const exists=await sql.query('SELECT id FROM school_pickup.schools LIMIT 1');
+  if(exists.length)return json(c,{error:'Bootstrap já efetuado. Use a gestão de utilizadores.'},409);
+  const schools=await sql.query('INSERT INTO school_pickup.schools(name) VALUES($1) RETURNING id',[schoolName]);
+  const school=schools[0].id as string, pw=await hashPassword(password);
+  const users=await sql.query("INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role) VALUES($1,$2,$3,'admin') RETURNING id",[String(email).toLowerCase(),String(email).toLowerCase(),adminName]);
+  const user=users[0].id as string;
+  await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[school,user]);
+  await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user,pw.salt,pw.hash]);
+  return json(c,{created:true,schoolId:school,adminUserId:user},201);
+});
+
+app.post('/v1/auth/login',async c=>{
+  const {email,password}=await c.req.json<any>();
+  if(!email||!password)return json(c,{error:'Email e password obrigatórios.'},400);
+  const sql=db(c.env);
+  const rows=await sql.query(`SELECT u.id,u.full_name,u.role,m.school_id,pc.password_salt,pc.password_hash
+    FROM school_pickup.app_users u
+    JOIN school_pickup.password_credentials pc ON pc.user_id=u.id
+    JOIN school_pickup.school_memberships m ON m.user_id=u.id
+    WHERE lower(u.email)=lower($1) AND u.active=true LIMIT 1`,[email]);
+  if(!rows.length||!await verifyPassword(password,rows[0].password_salt,rows[0].password_hash))return json(c,{error:'Credenciais inválidas.'},401);
+  const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
+  const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
+  return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id}});
+});
+app.get('/v1/me',auth,c=>json(c,{user:c.get('claims')}));
+
+app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env),q=c.req.query('q')||'',year=c.req.query('year')||'',className=c.req.query('class')||'';
+  let rows;
+  if(cl.role==='guardian'){
+    rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name
+      FROM school_pickup.students s JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
+      JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
+      WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $3 ORDER BY s.full_name`,[cl.school,cl.sub,`%${q}%`]);
+  } else {
+    rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
+      COALESCE(p.is_inside,false) AS is_inside
+      FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id
+      WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $2
+      AND ($3='' OR s.school_year=$3) AND ($4='' OR s.class_name=$4)
+      ORDER BY s.full_name`,[cl.school,`%${q}%`,year,className]);
+  }
+  return json(c,{students:rows});
+});
+app.post('/v1/students',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>();
+  if(!b.studentNumber||!b.name||!b.year||!b.className)return json(c,{error:'Número, nome, ano e turma são obrigatórios.'},400);
+  const sql=db(c.env);
+  const r=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
+    VALUES($1,$2,$3,$4,$5) RETURNING id,student_number,full_name,school_year,class_name`,[cl.school,b.studentNumber,b.name,b.year,b.className]);
+  await audit(sql,cl.school,cl.sub,'student.created','student',r[0].id);
+  return json(c,{student:r[0]},201);
+});
+app.patch('/v1/students/:id',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
+  const r=await sql.query(`UPDATE school_pickup.students SET full_name=COALESCE($3,full_name),school_year=COALESCE($4,school_year),class_name=COALESCE($5,class_name),active=COALESCE($6,active),updated_at=now()
+    WHERE id=$1 AND school_id=$2 RETURNING id,student_number,full_name,school_year,class_name,active`,[c.req.param('id'),cl.school,b.name??null,b.year??null,b.className??null,b.active??null]);
+  if(!r.length)return json(c,{error:'Aluno não encontrado.'},404);
+  await audit(sql,cl.school,cl.sub,'student.updated','student',r[0].id);
+  return json(c,{student:r[0]});
+});
+app.post('/v1/students/import',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;
+  if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);
+  const sql=db(c.env);let imported=0,errors:any[]=[];
+  for(let i=0;i<items.length;i++){
+    const s=items[i];
+    try{
+      if(!s.studentNumber||!s.name||!s.year||!s.className)throw new Error('Campos obrigatórios em falta');
+      await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT(school_id,student_number) DO UPDATE SET full_name=EXCLUDED.full_name,school_year=EXCLUDED.school_year,class_name=EXCLUDED.class_name,updated_at=now()`,
+        [cl.school,s.studentNumber,s.name,s.year,s.className]);
+      imported++;
+    }catch(e){errors.push({row:i+1,message:String(e)})}
+  }
+  await audit(sql,cl.school,cl.sub,'students.imported','student',null,{imported,errors:errors.length});
+  return json(c,{imported,errors});
+});
+app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
+  const s=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[b.studentId,cl.school]);
+  if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
+  if(cl.role==='guardian'){
+    const rel=await sql.query(`SELECT 1 FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+      WHERE sg.student_id=$1 AND g.user_id=$2`,[b.studentId,cl.sub]);
+    if(!rel.length)return json(c,{error:'Não tem autorização para este aluno.'},403);
+  }
+  const inside=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[b.studentId]);
+  if(!inside.length||!inside[0].is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
+  const source=cl.role==='guardian'?'guardian_app':'gate';
+  const r=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source)
+    VALUES($1,$2,$3,$4) RETURNING id,status,requested_at`,[cl.school,b.studentId,cl.sub,source]);
+  await audit(sql,cl.school,cl.sub,'pickup.requested','pickup_request',r[0].id,{source});
+  return json(c,{request:r[0]},201);
+});
+app.get('/v1/pickups',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const rows=await sql.query(`SELECT pr.id,pr.status,pr.source,pr.requested_at,pr.announced_count,s.student_number,s.full_name,s.school_year,s.class_name
+    FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id
+    WHERE pr.school_id=$1 AND pr.status IN ('pending','announced') ORDER BY pr.requested_at`,[cl.school]);
+  return json(c,{queue:rows});
+});
+app.post('/v1/pickups/:id/announce',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='announced',announced_count=announced_count+1,last_announced_at=now()
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced') RETURNING id,student_id,announced_count`,[c.req.param('id'),cl.school]);
+  if(!r.length)return json(c,{error:'Chamada não encontrada ou já concluída.'},404);
+  await audit(sql,cl.school,cl.sub,'pickup.announced','pickup_request',r[0].id,{count:r[0].announced_count});
+  return json(c,{request:r[0]});
+});
+app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
+  if(!r.length)return json(c,{error:'Chamada não encontrada.'},404);
+  await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id)
+    VALUES($1,$2,'check_out',$3)`,[cl.school,r[0].student_id,cl.sub]);
+  await audit(sql,cl.school,cl.sub,'student.checked_out','student',r[0].student_id,{pickupRequestId:r[0].id});
+  return json(c,{completed:true});
+});
+app.post('/v1/attendance/check-in',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),{studentId}=await c.req.json<any>(),sql=db(c.env);
+  const s=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
+  if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
+  const p=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[studentId]);
+  if(p[0]?.is_inside)return json(c,{error:'Aluno já está na escola.'},409);
+  await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id) VALUES($1,$2,'check_in',$3)`,[cl.school,studentId,cl.sub]);
+  await audit(sql,cl.school,cl.sub,'student.checked_in','student',studentId);
+  return json(c,{checkedIn:true});
+});
+app.get('/v1/attendance/inside',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const rows=await sql.query('SELECT student_id,student_number,full_name,school_year,class_name,last_attendance_at FROM school_pickup.student_presence WHERE school_id=$1 AND is_inside=true ORDER BY full_name',[cl.school]);
+  return json(c,{students:rows});
+});
+app.get('/v1/audit',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const rows=await sql.query('SELECT action,entity_type,entity_id,metadata,occurred_at FROM school_pickup.audit_logs WHERE school_id=$1 ORDER BY occurred_at DESC LIMIT 200',[cl.school]);
+  return json(c,{events:rows});
+});
+app.notFound(c=>json(c,{error:'Endpoint não encontrado.'},404));
+app.onError((err,c)=>{console.error('API error',err.message);return json(c,{error:'Erro interno. Consulte os logs do serviço.'},500)});
+export default app;

@@ -38,3 +38,16 @@ No Cloudflare Dashboard > Workers & Pages, ligar o repositório privado `renatot
 - Os campos de Cartão de Cidadão existem no schema, mas a API atual não implementa cifragem nem lookup HMAC. Não enviar nem armazenar esses dados até implementar cifragem com chave gerida.
 - O TTS e repetição a cada 2 minutos ainda precisam de implementação no cliente.
 - Exigir testes automatizados, revisão de segurança, isolamento multi-escola, plano de retenção e avaliação RGPD antes de piloto com dados reais.
+
+## 6. Projeto Neon europeu criado
+- Projeto: `SchoolPickup-EU`
+- Project ID: `frosty-river-71441352`
+- Região: `aws-eu-central-1` (Frankfurt, UE)
+- PostgreSQL: 17
+- Branch: `production`
+- Database: `schoolpickup`
+- Owner role: `school_pickup_owner`
+- Runtime role: `school_pickup_app` (acesso read/write limitado ao schema `school_pickup`)
+- Migração `migrations/0001_initial.sql`: aplicada e verificada; 13 tabelas e 1 view no schema `school_pickup`.
+
+A password da role runtime foi gerada no Neon. Não a copiar para este ficheiro nem para o Git. Obter a connection string da role `school_pickup_app` no Neon Console e guardá-la no Cloudflare como secret `DATABASE_URL`. O projeto antigo `SchoolApp` em Ohio não foi alterado.

@@ -67,31 +67,6 @@ app.use('*',async(c,next)=>{
 });
 app.get('/health',c=>json(c,{ok:true,service:'school-pickup-api'}));
 
-/** One-time setup. Remove/disable this route immediately after provisioning the first admin. */
-app.post('/v1/bootstrap',async c=>{
-  const secret=c.req.header('x-bootstrap-secret');
-  if(!secret || secret!==c.env.BOOTSTRAP_SECRET)return json(c,{error:'Não autorizado.'},401);
-  const sql=db(c.env), body=await c.req.json<any>();
-  const {schoolName,adminName,email,password}=body;
-  if(!schoolName||!adminName||!email||!password||String(password).length<12)return json(c,{error:'Indique escola, nome, email e password com pelo menos 12 caracteres.'},400);
-  const existingSchools=await sql.query('SELECT id FROM school_pickup.schools ORDER BY created_at LIMIT 1');
-  let school: string;
-  if(existingSchools.length){
-    school=existingSchools[0].id as string;
-    const existingUsers=await sql.query('SELECT u.id FROM school_pickup.app_users u JOIN school_pickup.school_memberships m ON m.user_id=u.id WHERE m.school_id=$1 LIMIT 1',[school]);
-    if(existingUsers.length)return json(c,{error:'Bootstrap já efetuado. Use a gestão de utilizadores.'},409);
-  } else {
-    const schools=await sql.query('INSERT INTO school_pickup.schools(name) VALUES($1) RETURNING id',[schoolName]);
-    school=schools[0].id as string;
-  }
-  const pw=await hashPassword(password);
-  const users=await sql.query("INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role) VALUES($1,$2,$3,'admin') RETURNING id",[String(email).toLowerCase(),String(email).toLowerCase(),adminName]);
-  const user=users[0].id as string;
-  await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[school,user]);
-  await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user,pw.salt,pw.hash]);
-  return json(c,{created:true,schoolId:school,adminUserId:user},201);
-});
-
 app.post('/v1/auth/login',async c=>{
   const {email,password}=await c.req.json<any>();
   if(!email||!password)return json(c,{error:'Email e password obrigatórios.'},400);

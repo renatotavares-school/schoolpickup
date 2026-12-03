@@ -1,0 +1,9 @@
+name = "school-pickup-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-03"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Replace with the exact frontend origin before production deployment.
+APP_ORIGIN = "https://schoolpickup.pages.dev"
+TOKEN_TTL_SECONDS = "43200"

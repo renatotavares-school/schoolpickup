@@ -1,0 +1,195 @@
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Plus, Search, ShieldCheck, Upload, Users, X } from 'lucide-react';
+
+const API = 'https://schoolpickup.renato-tavares.workers.dev';
+type User = { id: string; name: string; role: string; schoolId: string };
+type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean };
+type Notice = { kind: 'success' | 'error'; text: string };
+
+async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(API + path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers || {}) }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `Erro ${response.status}`);
+  return payload as T;
+}
+
+function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      const result = await fetch(API + '/v1/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await result.json();
+      if (!result.ok) throw new Error(data.error || 'Não foi possível iniciar sessão.');
+      onLogin(data.token, data.user);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Erro inesperado.'); }
+    finally { setBusy(false); setPassword(''); }
+  }
+  return <main className="login-page">
+    <section className="login-card">
+      <div className="brand-mark"><GraduationCap size={27} /></div>
+      <p className="eyebrow">COLÉGIO DO SARDÃO</p>
+      <h1>School Pickup</h1>
+      <p className="muted">Gestão segura da recolha de alunos.</p>
+      <form onSubmit={submit} className="login-form">
+        <label>Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@escola.pt" required /></label>
+        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
+        {error && <div className="notice error"><CircleAlert size={16}/>{error}</div>}
+        <button className="primary full" disabled={busy}>{busy ? 'A validar…' : 'Iniciar sessão'}</button>
+      </form>
+      <div className="secure-note"><ShieldCheck size={15}/> Acesso reservado a utilizadores autorizados</div>
+    </section>
+  </main>;
+}
+
+function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem('sp_token') || '');
+  const [user, setUser] = useState<User | null>(null);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [query, setQuery] = useState('');
+  const [year, setYear] = useState('');
+  const [className, setClassName] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({ studentNumber: '', name: '', year: '', className: '' });
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const logout = useCallback(() => {
+    sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
+  }, []);
+
+  const loadStudents = useCallback(async (activeToken: string) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      if (year) params.set('year', year);
+      if (className.trim()) params.set('class', className.trim());
+      const data = await request<{students: Student[]}>(`/v1/students?${params}`, activeToken);
+      setStudents(data.students || []);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erro ao carregar alunos.';
+      if (/sessão inválida|expirada/i.test(message)) logout();
+      else setNotice({ kind: 'error', text: message });
+    } finally { setLoading(false); }
+  }, [query, year, className, logout]);
+
+  useEffect(() => {
+    if (!token) return;
+    request<{user: User}>('/v1/me', token).then(data => setUser({ ...data.user, name: (data.user as any).name || 'Administrador' }))
+      .catch(() => logout());
+  }, [token, logout]);
+
+  useEffect(() => { if (token && user) void loadStudents(token); }, [token, user, loadStudents]);
+
+  const filteredCount = students.length;
+  const insideCount = useMemo(() => students.filter(s => s.is_inside).length, [students]);
+
+  function handleLogin(newToken: string, newUser: User) {
+    sessionStorage.setItem('sp_token', newToken); setToken(newToken); setUser(newUser);
+  }
+
+  async function addStudent(e: FormEvent) {
+    e.preventDefault(); if (!token) return;
+    try {
+      await request('/v1/students', token, { method: 'POST', body: JSON.stringify(form) });
+      setForm({ studentNumber: '', name: '', year: '', className: '' });
+      setShowAdd(false); setNotice({ kind: 'success', text: 'Aluno adicionado com sucesso.' });
+      await loadStudents(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível adicionar o aluno.' }); }
+  }
+
+  function parseCsv(text: string): Array<{studentNumber:string;name:string;year:string;className:string}> {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+    if (lines.length < 2) throw new Error('O ficheiro não contém linhas de alunos.');
+    const delimiter = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
+    const split = (line: string) => {
+      const cells: string[] = []; let value = ''; let quoted = false;
+      for (let i=0;i<line.length;i++) {
+        const ch=line[i];
+        if (ch === '"' && line[i+1] === '"' && quoted) { value+='"'; i++; }
+        else if (ch === '"') quoted=!quoted;
+        else if (ch === delimiter && !quoted) { cells.push(value.trim()); value=''; }
+        else value+=ch;
+      }
+      cells.push(value.trim()); return cells;
+    };
+    const headers = split(lines[0]).map(h=>h.toLowerCase());
+    const idx = (names: string[]) => headers.findIndex(h=>names.includes(h));
+    const n=idx(['número do aluno','numero do aluno','studentnumber','número','numero']);
+    const name=idx(['nome','name']);
+    const y=idx(['ano','year']);
+    const c=idx(['turma','class','class_name']);
+    if ([n,name,y,c].some(i=>i<0)) throw new Error('Cabeçalhos necessários: Número do Aluno, Nome, Ano e Turma.');
+    return lines.slice(1).map(line=>split(line)).filter(cells=>cells.some(Boolean)).map(cells=>({
+      studentNumber: cells[n] || '', name: cells[name] || '', year: cells[y] || '', className: cells[c] || ''
+    }));
+  }
+
+  async function importCsv(file?: File) {
+    if (!file || !token) return;
+    try {
+      const records = parseCsv(await file.text());
+      const result = await request<{imported:number;errors:Array<{row:number;message:string}>}>('/v1/students/import', token, {
+        method: 'POST', body: JSON.stringify({ students: records })
+      });
+      setNotice({ kind: result.errors.length ? 'error' : 'success', text: `Importados ${result.imported} alunos. ${result.errors.length ? result.errors.length + ' linhas com erro.' : ''}` });
+      await loadStudents(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Falha na importação.' }); }
+    finally { if (fileRef.current) fileRef.current.value=''; }
+  }
+
+  if (!token || !user) return <Login onLogin={handleLogin} />;
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
+      <div className="nav-label">GESTÃO</div>
+      <div className="nav-item active"><Users size={18}/> Alunos</div>
+      <div className="nav-item muted-nav"><BookOpen size={18}/> Administração <span className="soon">brevemente</span></div>
+      <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>Gestão de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <section className="content">
+        {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
+        <div className="stats-grid">
+          <div className="stat-card"><span>Total de alunos</span><strong>{filteredCount}</strong><small>Resultados da pesquisa atual</small></div>
+          <div className="stat-card"><span>Dentro da escola</span><strong>{insideCount}</strong><small>Entre os resultados apresentados</small></div>
+          <div className="stat-card"><span>Estado do serviço</span><strong className="service-state"><i/> Ligado</strong><small>API autenticada</small></div>
+        </div>
+        <section className="panel">
+          <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
+          <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
+          <div className="table-wrap">
+            <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th></tr></thead><tbody>
+              {loading ? <tr><td colSpan={5} className="empty">A carregar alunos…</td></tr> :
+                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td></tr>) :
+                <tr><td colSpan={5} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
+            </tbody></table>
+          </div>
+          <div className="table-footer"><span>{students.length} registo(s)</span><span>Dados do Colégio do Sardão</span></div>
+        </section>
+        <p className="footnote"><ShieldCheck size={14}/> Os dados apresentados são acedidos através da API autenticada. Não importes números de Cartão de Cidadão nesta versão.</p>
+      </section>
+    </main>
+    {showAdd && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAdd(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar aluno</h2></div><button className="icon-button" onClick={()=>setShowAdd(false)}><X size={19}/></button></div><form onSubmit={addStudent} className="student-form">
+      <label>Número do aluno<input value={form.studentNumber} onChange={e=>setForm({...form,studentNumber:e.target.value})} required/></label>
+      <label>Nome completo<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required/></label>
+      <div className="form-row"><label>Ano<input value={form.year} onChange={e=>setForm({...form,year:e.target.value})} placeholder="Ex.: 5.º" required/></label><label>Turma<input value={form.className} onChange={e=>setForm({...form,className:e.target.value})} placeholder="Ex.: A" required/></label></div>
+      <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowAdd(false)}>Cancelar</button><button className="primary"><Plus size={16}/> Guardar aluno</button></div>
+    </form></section></div>}
+  </div>;
+}
+
+export default App;

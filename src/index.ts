@@ -106,10 +106,17 @@ app.post('/v1/students',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>();
   if(!b.studentNumber||!b.name||!b.year||!b.className)return json(c,{error:'Número, nome, ano e turma são obrigatórios.'},400);
   const sql=db(c.env);
-  const r=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
-    VALUES($1,$2,$3,$4,$5) RETURNING id,student_number,full_name,school_year,class_name`,[cl.school,b.studentNumber,b.name,b.year,b.className]);
-  await audit(sql,cl.school,cl.sub,'student.created','student',r[0].id);
-  return json(c,{student:r[0]},201);
+  const existing=await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND student_number=$2 LIMIT 1',[cl.school,String(b.studentNumber).trim()]);
+  if(existing.length)return json(c,{error:`Já existe um aluno com o número ${String(b.studentNumber).trim()}.`},409);
+  try {
+    const r=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
+      VALUES($1,$2,$3,$4,$5) RETURNING id,student_number,full_name,school_year,class_name,active`,[cl.school,String(b.studentNumber).trim(),b.name,b.year,b.className]);
+    await audit(sql,cl.school,cl.sub,'student.created','student',r[0].id);
+    return json(c,{student:r[0]},201);
+  } catch(e:any) {
+    if(e?.code==='23505')return json(c,{error:`Já existe um aluno com o número ${String(b.studentNumber).trim()}.`},409);
+    throw e;
+  }
 });
 app.patch('/v1/students/:id',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
@@ -119,6 +126,20 @@ app.patch('/v1/students/:id',auth,role('admin'),async c=>{
   await audit(sql,cl.school,cl.sub,'student.updated','student',r[0].id);
   return json(c,{student:r[0]});
 });
+app.delete('/v1/students/:id',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env),id=c.req.param('id');
+  const found=await sql.query('SELECT id,student_number,full_name FROM school_pickup.students WHERE id=$1 AND school_id=$2',[id,cl.school]);
+  if(!found.length)return json(c,{error:'Aluno não encontrado.'},404);
+  const history=await sql.query(`SELECT
+    EXISTS(SELECT 1 FROM school_pickup.attendance_events WHERE student_id=$1) AS has_attendance,
+    EXISTS(SELECT 1 FROM school_pickup.pickup_requests WHERE student_id=$1) AS has_pickups`,[id]);
+  if(history[0].has_attendance || history[0].has_pickups)
+    return json(c,{error:'Não é possível apagar este aluno porque já existem registos de entradas/saídas ou pedidos de recolha. Desativa o aluno para preservar o histórico.'},409);
+  await sql.query('DELETE FROM school_pickup.students WHERE id=$1 AND school_id=$2',[id,cl.school]);
+  await audit(sql,cl.school,cl.sub,'student.deleted','student',id,{studentNumber:found[0].student_number});
+  return json(c,{deleted:true});
+});
+
 app.post('/v1/students/import',auth,role('admin'),async c=>{
   const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;
   if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);

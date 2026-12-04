@@ -94,7 +94,9 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
       WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $3 ORDER BY s.full_name`,[cl.school,cl.sub,`%${q}%`]);
   } else {
     rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,s.active,
-      COALESCE(p.is_inside,false) AS is_inside
+      COALESCE(p.is_inside,false) AS is_inside,
+      (NOT EXISTS(SELECT 1 FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id)
+       AND NOT EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id)) AS deletable
       FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id
       WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND s.full_name ILIKE $2
       AND ($3='' OR s.school_year=$3) AND ($4='' OR s.class_name=$4)

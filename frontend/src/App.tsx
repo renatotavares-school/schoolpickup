@@ -63,6 +63,7 @@ function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
   const [form, setForm] = useState({ studentNumber: '', name: '', year: '', className: '' });
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -77,6 +78,7 @@ function App() {
       if (query.trim()) params.set('q', query.trim());
       if (year) params.set('year', year);
       if (className.trim()) params.set('class', className.trim());
+      if (showInactive) params.set('includeInactive', 'true');
       const data = await request<{students: Student[]}>(`/v1/students?${params}`, activeToken);
       setStudents(data.students || []);
     } catch (err) {
@@ -84,7 +86,7 @@ function App() {
       if (/sessão inválida|expirada/i.test(message)) logout();
       else setNotice({ kind: 'error', text: message });
     } finally { setLoading(false); }
-  }, [query, year, className, logout]);
+  }, [query, year, className, showInactive, logout]);
 
   useEffect(() => {
     if (!token) return;
@@ -116,6 +118,15 @@ function App() {
       setNotice({ kind: 'success', text: 'Aluno desativado. O histórico foi preservado.' }); await loadStudents(token);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível desativar o aluno.' }); }
   }
+  async function reactivateStudent(student: Student) {
+    if (!token || !window.confirm('Queres reativar ' + student.full_name + '?')) return;
+    try {
+      await request('/v1/students/' + student.id, token, { method: 'PATCH', body: JSON.stringify({ active: true }) });
+      setNotice({ kind: 'success', text: 'Aluno reativado com sucesso.' });
+      await loadStudents(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível reativar o aluno.' }); }
+  }
+
   async function addStudent(e: FormEvent) {
     e.preventDefault(); if (!token) return;
     try {
@@ -209,12 +220,12 @@ function App() {
         </div>
         <section className="panel">
           <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar Excel / CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
-          <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
+          <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><label className="inactive-toggle"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/> Mostrar alunos inativos</label><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
           <div className="table-wrap">
             <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th><th>Ações</th></tr></thead><tbody>
               {loading ? <tr><td colSpan={6} className="empty">A carregar alunos…</td></tr> :
-                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button><button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button></div></td></tr>) :
-                <tr><td colSpan={5} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
+                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}{s.active === false && <span className="inactive-label"> Inativo</span>}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button>{s.active === false ? <button className="icon-button" title="Reativar aluno" onClick={()=>void reactivateStudent(s)}><Check size={15}/></button> : <button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button>}</div></td></tr>) :
+                <tr><td colSpan={6} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
             </tbody></table>
           </div>
           <div className="table-footer"><span>{students.length} registo(s)</span><span>Dados do Colégio do Sardão</span></div>

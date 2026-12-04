@@ -141,8 +141,8 @@ function App() {
       }
       cells.push(value.trim()); return cells;
     };
-    const headers = split(lines[0]).map(h=>h.toLowerCase());
-    const idx = (names: string[]) => headers.findIndex(h=>names.includes(h));
+    const headers = split(lines[0]).map(h=>h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const idx = (names: string[]) => headers.findIndex(h=>names.includes(h.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
     const n=idx(['número do aluno','numero do aluno','studentnumber','número','numero']);
     const name=idx(['nome','name']);
     const y=idx(['ano','year']);
@@ -157,14 +157,14 @@ function App() {
     if (!file || !token) return;
     try {
       let records: Array<{studentNumber:string;name:string;year:string;className:string}>;
-      if (/\\.csv$/i.test(file.name)) {
+      if (/\.csv$/i.test(file.name)) {
         records = parseCsv(await file.text());
       } else {
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
         if (!rows.length) throw new Error('O ficheiro não contém linhas de alunos.');
-        const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim();
+        const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
         const headers = Object.keys(rows[0]);
         const find = (aliases: string[]) => headers.find(header => aliases.includes(normalize(header)));
         const numberKey = find(['numero do aluno','numero','studentnumber']);

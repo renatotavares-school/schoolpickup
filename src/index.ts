@@ -85,6 +85,7 @@ app.get('/v1/me',auth,c=>json(c,{user:c.get('claims')}));
 
 app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   const cl=c.get('claims'),sql=db(c.env),q=c.req.query('q')||'',year=c.req.query('year')||'',className=c.req.query('class')||'';
+  const includeInactive=cl.role==='admin' && c.req.query('includeInactive')==='true';
   let rows;
   if(cl.role==='guardian'){
     rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name
@@ -92,12 +93,12 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
       JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
       WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $3 ORDER BY s.full_name`,[cl.school,cl.sub,`%${q}%`]);
   } else {
-    rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
+    rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,s.active,
       COALESCE(p.is_inside,false) AS is_inside
       FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id
-      WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $2
+      WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND s.full_name ILIKE $2
       AND ($3='' OR s.school_year=$3) AND ($4='' OR s.class_name=$4)
-      ORDER BY s.full_name`,[cl.school,`%${q}%`,year,className]);
+      ORDER BY s.active DESC,s.full_name`,[cl.school,`%${q}%`,year,className,includeInactive]);
   }
   return json(c,{students:rows});
 });

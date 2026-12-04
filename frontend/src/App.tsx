@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Plus, Search, ShieldCheck, Upload, Users, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Pencil, Plus, Search, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
@@ -62,6 +62,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState<Student | null>(null);
   const [form, setForm] = useState({ studentNumber: '', name: '', year: '', className: '' });
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +101,21 @@ function App() {
     sessionStorage.setItem('sp_token', newToken); setToken(newToken); setUser(newUser);
   }
 
+  async function saveEdit(e: FormEvent) {
+    e.preventDefault(); if (!token || !editing) return;
+    try {
+      await request('/v1/students/' + editing.id, token, { method: 'PATCH', body: JSON.stringify({ name: editing.full_name, year: editing.school_year, className: editing.class_name }) });
+      setEditing(null); setNotice({ kind: 'success', text: 'Dados do aluno atualizados.' }); await loadStudents(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível atualizar o aluno.' }); }
+  }
+
+  async function deactivateStudent(student: Student) {
+    if (!token || !window.confirm('Queres desativar o registo de ' + student.full_name + '? O histórico será preservado.')) return;
+    try {
+      await request('/v1/students/' + student.id, token, { method: 'PATCH', body: JSON.stringify({ active: false }) });
+      setNotice({ kind: 'success', text: 'Aluno desativado. O histórico foi preservado.' }); await loadStudents(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível desativar o aluno.' }); }
+  }
   async function addStudent(e: FormEvent) {
     e.preventDefault(); if (!token) return;
     try {
@@ -195,9 +211,9 @@ function App() {
           <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar Excel / CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
           <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
           <div className="table-wrap">
-            <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th></tr></thead><tbody>
-              {loading ? <tr><td colSpan={5} className="empty">A carregar alunos…</td></tr> :
-                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td></tr>) :
+            <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th><th>Ações</th></tr></thead><tbody>
+              {loading ? <tr><td colSpan={6} className="empty">A carregar alunos…</td></tr> :
+                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button><button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button></div></td></tr>) :
                 <tr><td colSpan={5} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
             </tbody></table>
           </div>
@@ -206,6 +222,7 @@ function App() {
         <p className="footnote"><ShieldCheck size={14}/> Os dados apresentados são acedidos através da API autenticada. Não importes números de Cartão de Cidadão nesta versão.</p>
       </section>
     </main>
+    {editing && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">EDITAR REGISTO</p><h2>Editar aluno</h2></div><button className="icon-button" onClick={()=>setEditing(null)}><X size={19}/></button></div><form onSubmit={saveEdit} className="student-form"><label>Número do aluno<input value={editing.student_number} disabled /></label><label>Nome completo<input value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})} required /></label><div className="form-row"><label>Ano<input value={editing.school_year} onChange={e=>setEditing({...editing,school_year:e.target.value})} required /></label><label>Turma<input value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})} required /></label></div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {showAdd && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAdd(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar aluno</h2></div><button className="icon-button" onClick={()=>setShowAdd(false)}><X size={19}/></button></div><form onSubmit={addStudent} className="student-form">
       <label>Número do aluno<input value={form.studentNumber} onChange={e=>setForm({...form,studentNumber:e.target.value})} required/></label>
       <label>Nome completo<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required/></label>

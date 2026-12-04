@@ -1,10 +1,10 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Pencil, Plus, Search, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Pencil, Plus, Search, Trash2, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
 type User = { id: string; name: string; role: string; schoolId: string };
-type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean };
+type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
@@ -118,6 +118,17 @@ function App() {
       setNotice({ kind: 'success', text: 'Aluno desativado. O histórico foi preservado.' }); await loadStudents(token);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível desativar o aluno.' }); }
   }
+  async function deleteStudent(student: Student) {
+    if (!token || !window.confirm('Apagar definitivamente o registo de ' + student.full_name + '? Esta operação só é permitida sem histórico de entradas, saídas ou pedidos de recolha.')) return;
+    try {
+      await request('/v1/students/' + student.id, token, { method: 'DELETE' });
+      setNotice({ kind: 'success', text: 'Aluno apagado definitivamente.' });
+      await loadStudents(token);
+    } catch (err) {
+      setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível apagar o aluno.' });
+    }
+  }
+
   async function reactivateStudent(student: Student) {
     if (!token || !window.confirm('Queres reativar ' + student.full_name + '?')) return;
     try {
@@ -224,7 +235,7 @@ function App() {
           <div className="table-wrap">
             <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th><th>Ações</th></tr></thead><tbody>
               {loading ? <tr><td colSpan={6} className="empty">A carregar alunos…</td></tr> :
-                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}{s.active === false && <span className="inactive-label"> Inativo</span>}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button>{s.active === false ? <button className="icon-button" title="Reativar aluno" onClick={()=>void reactivateStudent(s)}><Check size={15}/></button> : <button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button>}</div></td></tr>) :
+                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}{s.active === false && <span className="inactive-label"> Inativo</span>}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button>{s.active === false ? <button className="icon-button" title="Reativar aluno" onClick={()=>void reactivateStudent(s)}><Check size={15}/></button> : <button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button>}{s.deletable && <button className="icon-button delete-action" title="Apagar aluno" onClick={()=>void deleteStudent(s)}><Trash2 size={15}/></button>}</div></td></tr>) :
                 <tr><td colSpan={6} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
             </tbody></table>
           </div>

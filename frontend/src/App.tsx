@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Plus, Search, ShieldCheck, Upload, Users, X } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
 type User = { id: string; name: string; role: string; schoolId: string };
@@ -139,7 +140,29 @@ function App() {
   async function importCsv(file?: File) {
     if (!file || !token) return;
     try {
-      const records = parseCsv(await file.text());
+      let records: Array<{studentNumber:string;name:string;year:string;className:string}>;
+      if (/\\.csv$/i.test(file.name)) {
+        records = parseCsv(await file.text());
+      } else {
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+        if (!rows.length) throw new Error('O ficheiro não contém linhas de alunos.');
+        const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim();
+        const headers = Object.keys(rows[0]);
+        const find = (aliases: string[]) => headers.find(header => aliases.includes(normalize(header)));
+        const numberKey = find(['numero do aluno','numero','studentnumber']);
+        const nameKey = find(['nome','name']);
+        const yearKey = find(['ano','year']);
+        const classKey = find(['turma','class','class_name']);
+        if (!numberKey || !nameKey || !yearKey || !classKey) throw new Error('Cabeçalhos necessários: Número do Aluno, Nome, Ano e Turma.');
+        records = rows.map(row => ({
+          studentNumber: String(row[numberKey] ?? '').trim(),
+          name: String(row[nameKey] ?? '').trim(),
+          year: String(row[yearKey] ?? '').trim(),
+          className: String(row[classKey] ?? '').trim()
+        })).filter(row => row.studentNumber && row.name && row.year && row.className);
+      }
       const result = await request<{imported:number;errors:Array<{row:number;message:string}>}>('/v1/students/import', token, {
         method: 'POST', body: JSON.stringify({ students: records })
       });
@@ -169,7 +192,7 @@ function App() {
           <div className="stat-card"><span>Estado do serviço</span><strong className="service-state"><i/> Ligado</strong><small>API autenticada</small></div>
         </div>
         <section className="panel">
-          <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
+          <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar Excel / CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
           <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
           <div className="table-wrap">
             <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th></tr></thead><tbody>

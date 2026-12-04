@@ -5,5 +5,5 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 # Replace with the exact frontend origin before production deployment.
-APP_ORIGIN = "https://schoolpickup.pages.dev"
+APP_ORIGIN = "https://schoolpickup-web.pages.dev"
 TOKEN_TTL_SECONDS = "43200"

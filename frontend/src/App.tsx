@@ -138,7 +138,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   async function requestPickup(student: Student) {
     setBusyId(student.id);
     try {
-      await request('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       const created = await request<{request: {id:string}} >('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       await request(`/v1/pickups/${created.request.id}/announce`, token, { method: 'POST' });
       if ('speechSynthesis' in window) {

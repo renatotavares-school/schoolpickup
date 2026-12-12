@@ -12,3 +12,5 @@
 .queue-number{display:block;color:#8b9aaa;font-size:9px;margin-top:3px}
 @media(max-width:900px){.gate-search .search-box{max-width:none}}
 @media(max-width:650px){.gate-stats{grid-template-columns:repeat(2,1fr)}.gate-stats .stat-card:last-child{grid-column:span 2}.gate-search{flex-wrap:wrap}.gate-search .search-box{flex-basis:100%}.gate-search>.secondary{flex:1}.gate-actions{min-width:190px}}
+
+.gate-users-panel{margin-top:20px;padding-bottom:18px}.gate-users-panel .panel-heading{margin-bottom:16px}.field-hint{font-size:10px;font-weight:400;color:#8293a4;line-height:1.5}

@@ -269,6 +269,17 @@ app.post('/v1/attendance/check-in',auth,role('admin','gate'),async c=>{
   await audit(sql,cl.school,cl.sub,'student.checked_in','student',studentId);
   return json(c,{checkedIn:true});
 });
+app.post('/v1/attendance/check-out',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),{studentId}=await c.req.json<any>(),sql=db(c.env);
+  const s=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
+  if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
+  const p=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[studentId]);
+  if(!p[0]?.is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
+  await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id) VALUES($1,$2,'check_out',$3)`,[cl.school,studentId,cl.sub]);
+  await audit(sql,cl.school,cl.sub,'student.checked_out','student',studentId);
+  return json(c,{checkedOut:true});
+});
+
 app.get('/v1/attendance/inside',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query('SELECT student_id,student_number,full_name,school_year,class_name,last_attendance_at FROM school_pickup.student_presence WHERE school_id=$1 AND is_inside=true ORDER BY full_name',[cl.school]);

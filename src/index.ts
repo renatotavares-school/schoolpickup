@@ -148,13 +148,20 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
   const sql=db(c.env);let imported=0,errors:any[]=[];
   for(let i=0;i<items.length;i++){
     const s=items[i];
+    const studentNumber=String(s.studentNumber??'').trim();
     try{
-      if(!s.studentNumber||!s.name||!s.year||!s.className)throw new Error('Campos obrigatórios em falta');
-      await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(school_id,student_number) DO UPDATE SET full_name=EXCLUDED.full_name,school_year=EXCLUDED.school_year,class_name=EXCLUDED.class_name,updated_at=now()`,
-        [cl.school,s.studentNumber,s.name,s.year,s.className]);
+      if(!studentNumber||!s.name||!s.year||!s.className)throw new Error('Campos obrigatórios em falta');
+      const inserted=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT(school_id,student_number) DO NOTHING RETURNING id`,
+        [cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim()]);
+      if(!inserted.length){
+        errors.push({row:i+2,studentNumber,message:`Já existe um aluno com o número ${studentNumber}. O registo existente não foi alterado.`});
+        continue;
+      }
       imported++;
-    }catch(e){errors.push({row:i+1,message:String(e)})}
+    }catch(e){
+      errors.push({row:i+2,studentNumber:studentNumber||null,message:e instanceof Error?e.message:'Erro ao importar o registo.'});
+    }
   }
   await audit(sql,cl.school,cl.sub,'students.imported','student',null,{imported,errors:errors.length});
   return json(c,{imported,errors});

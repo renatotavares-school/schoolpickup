@@ -249,6 +249,14 @@ app.post('/v1/pickups/:id/announce',auth,role('admin','gate'),async c=>{
   await audit(sql,cl.school,cl.sub,'pickup.announced','pickup_request',r[0].id,{count:r[0].announced_count});
   return json(c,{request:r[0]});
 });
+app.post('/v1/pickups/:id/cancel',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='cancelled'
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
+  if(!r.length)return json(c,{error:'Chamada não encontrada ou já concluída.'},404);
+  await audit(sql,cl.school,cl.sub,'pickup.cancelled','pickup_request',r[0].id);
+  return json(c,{cancelled:true});
+});
 app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()

@@ -67,6 +67,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [quickStudent, setQuickStudent] = useState<Student | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState<GateQueueItem | null>(null);
+  const quickSearchRef = useRef<HTMLInputElement>(null);
+  const queueRef = useRef<GateQueueItem[]>([]);
+  const repeatBusyRef = useRef(false);
+  queueRef.current = queue;
 
   const refresh = useCallback(async () => {
     try {
@@ -90,6 +94,26 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     const timer = window.setInterval(() => { void refresh(); }, 15000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      const activeQueue = queueRef.current;
+      if (!activeQueue.length || repeatBusyRef.current) return;
+      repeatBusyRef.current = true;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      try {
+        for (const item of activeQueue) {
+          try {
+            await request(`/v1/pickups/${item.id}/announce`, token, { method: 'POST' });
+            speakStudentCall(item, false);
+          } catch (err) {
+            // A request cancelled or completed since the last refresh is simply skipped.
+          }
+        }
+        await refresh();
+      } finally { repeatBusyRef.current = false; }
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [token, refresh]);
 
   async function searchQuickStudent(e?: FormEvent) {
     e?.preventDefault();
@@ -107,10 +131,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     } finally { setQuickBusy(false); }
   }
 
-  function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>) {
+  function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>, cancelCurrent = true) {
     if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(`Chamada para ${student.full_name}, ${student.school_year}, turma ${student.class_name}.`);
+    if (cancelCurrent) window.speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(`${student.full_name}, ${student.school_year}, turma ${student.class_name}.`);
     speech.lang = 'pt-PT';
     const voices = window.speechSynthesis.getVoices();
     const portugueseVoice = voices.find(voice => /^pt[-_]PT$/i.test(voice.lang))
@@ -188,7 +212,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  return <div className="app-shell">
+  return <div className="app-shell" onClickCapture={() => { window.setTimeout(() => quickSearchRef.current?.focus(), 0); }}>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
@@ -206,7 +230,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         <section className="panel gate-panel quick-panel">
           <div className="panel-heading"><div><h2>Entradas / chamadas rápidas</h2><p>Pesquisa diretamente pelo número do aluno. Preparado para futura leitura de QR code.</p></div></div>
           <form className="gate-search" onSubmit={searchQuickStudent}>
-            <div className="search-box"><Search size={17}/><input inputMode="numeric" autoComplete="off" placeholder="Número do aluno…" value={quickNumber} onChange={e=>setQuickNumber(e.target.value)} /></div>
+            <div className="search-box"><Search size={17}/><input ref={quickSearchRef} inputMode="numeric" autoComplete="off" placeholder="Número do aluno…" value={quickNumber} onChange={e=>setQuickNumber(e.target.value)} /></div>
             <button className="primary" type="submit" disabled={quickBusy || !quickNumber.trim()}><Search size={16}/> {quickBusy ? 'A pesquisar…' : 'Pesquisar'}</button>
           </form>
         </section>

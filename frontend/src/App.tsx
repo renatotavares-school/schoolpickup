@@ -400,8 +400,8 @@ function App() {
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível adicionar o aluno.' }); }
   }
 
-  function parseCsv(text: string): Array<{studentNumber:string;name:string;year:string;className:string}> {
-    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+  function parseCsv(text: string): Array<Record<string, string>> {
+    const lines = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim());
     if (lines.length < 2) throw new Error('O ficheiro não contém linhas de alunos.');
     const delimiter = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
     const split = (line: string) => {
@@ -415,16 +415,10 @@ function App() {
       }
       cells.push(value.trim()); return cells;
     };
-    const headers = split(lines[0]).map(h=>h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
-    const idx = (names: string[]) => headers.findIndex(h=>names.includes(h.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
-    const n=idx(['número do aluno','numero do aluno','studentnumber','número','numero']);
-    const name=idx(['nome','name']);
-    const y=idx(['ano','year']);
-    const c=idx(['turma','class','class_name']);
-    if ([n,name,y,c].some(i=>i<0)) throw new Error('Cabeçalhos necessários: Número do Aluno, Nome, Ano e Turma.');
-    return lines.slice(1).map(line=>split(line)).filter(cells=>cells.some(Boolean)).map(cells=>({
-      studentNumber: cells[n] || '', name: cells[name] || '', year: cells[y] || '', className: cells[c] || ''
-    }));
+    const headers = split(lines[0]);
+    return lines.slice(1).map(line => split(line)).filter(cells=>cells.some(Boolean)).map(cells =>
+      Object.fromEntries(headers.map((header,index)=>[header,cells[index] || '']))
+    );
   }
 
   function downloadStudentTemplate() {
@@ -473,8 +467,7 @@ function App() {
       const normalizeHeader = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       let rows: Record<string, unknown>[];
       if (/\.csv$/i.test(file.name)) {
-        const parsed = parseCsv(await file.text());
-        rows = parsed as unknown as Record<string, unknown>[];
+        rows = parseCsv(await file.text());
       } else {
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];

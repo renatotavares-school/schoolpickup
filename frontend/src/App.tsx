@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, CircleAlert, Download, GraduationCap, LogOut, Pencil, Plus, Search, Trash2, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, Download, GraduationCap, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
@@ -50,6 +50,120 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
       <div className="secure-note"><ShieldCheck size={15}/> Acesso reservado a utilizadores autorizados</div>
     </section>
   </main>;
+}
+
+
+type GateQueueItem = { id: string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string };
+function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
+  const [query, setQuery] = useState('');
+  const [students, setStudents] = useState<Student[]>([]);
+  const [queue, setQueue] = useState<GateQueueItem[]>([]);
+  const [insideCount, setInsideCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState('');
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [studentData, queueData, insideData] = await Promise.all([
+        request<{students: Student[]}>(`/v1/students?q=${encodeURIComponent(query.trim())}`, token),
+        request<{queue: GateQueueItem[]}>('/v1/pickups', token),
+        request<{students: Student[]}>('/v1/attendance/inside', token)
+      ]);
+      setStudents(studentData.students || []);
+      setQueue(queueData.queue || []);
+      setInsideCount((insideData.students || []).length);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erro ao atualizar a portaria.';
+      setNotice({ kind: 'error', text: message });
+      if (/sessão inválida|expirada/i.test(message)) logout();
+    } finally { setLoading(false); }
+  }, [token, query, logout]);
+
+  useEffect(() => { setLoading(true); void refresh(); }, [refresh]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { void refresh(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  async function checkIn(student: Student) {
+    setBusyId(student.id);
+    try {
+      await request('/v1/attendance/check-in', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
+      setNotice({ kind: 'success', text: `${student.full_name}: entrada registada.` });
+      await refresh();
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a entrada.' }); }
+    finally { setBusyId(''); }
+  }
+
+  async function requestPickup(student: Student) {
+    setBusyId(student.id);
+    try {
+      await request('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
+      setNotice({ kind: 'success', text: `${student.full_name} adicionado à fila de chamadas.` });
+      await refresh();
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível pedir a chamada.' }); }
+    finally { setBusyId(''); }
+  }
+
+  async function announce(item: GateQueueItem) {
+    setBusyId(item.id);
+    try {
+      await request(`/v1/pickups/${item.id}/announce`, token, { method: 'POST' });
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const speech = new SpeechSynthesisUtterance(`${item.full_name}, por favor dirija-se à portaria.`);
+        speech.lang = 'pt-PT';
+        window.speechSynthesis.speak(speech);
+      }
+      setNotice({ kind: 'success', text: `Chamada anunciada: ${item.full_name}.` });
+      await refresh();
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível anunciar a chamada.' }); }
+    finally { setBusyId(''); }
+  }
+
+  async function complete(item: GateQueueItem) {
+    if (!window.confirm(`Confirmas que ${item.full_name} foi entregue e saiu da escola?`)) return;
+    setBusyId(item.id);
+    try {
+      await request(`/v1/pickups/${item.id}/complete`, token, { method: 'POST' });
+      setNotice({ kind: 'success', text: `Saída de ${item.full_name} confirmada.` });
+      await refresh();
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível confirmar a saída.' }); }
+    finally { setBusyId(''); }
+  }
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
+      <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
+      <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><button className="avatar top-avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</button></div></header>
+      <section className="content">
+        {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
+        <div className="stats-grid gate-stats">
+          <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
+          <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
+          <div className="stat-card"><span>Atualização</span><strong className="service-state"><i/> Automática</strong><small>Atualiza a cada 15 segundos</small></div>
+        </div>
+        <section className="panel gate-panel">
+          <div className="panel-heading"><div><h2>Pesquisar aluno</h2><p>Regista a entrada ou solicita a chamada para recolha.</p></div></div>
+          <div className="gate-search"><div className="search-box"><Search size={17}/><input placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)}/></div><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
+          <div className="table-wrap"><table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano / Turma</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
+            {students.length ? students.map(student=><tr key={student.id}><td className="number-cell">{student.student_number}</td><td className="student-name">{student.full_name}</td><td>{student.school_year} / {student.class_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside ? <button className="primary small-action" disabled={busyId===student.id} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button> : <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>) : <tr><td colSpan={5} className="empty">{loading?'A carregar…':'Não foram encontrados alunos.'}</td></tr>}
+          </tbody></table></div>
+        </section>
+        <section className="panel gate-panel queue-panel">
+          <div className="panel-heading"><div><h2>Fila de recolhas</h2><p>Chama os alunos e confirma a entrega à pessoa autorizada.</p></div></div>
+          <div className="table-wrap"><table><thead><tr><th>Pedido</th><th>Aluno</th><th>Ano / Turma</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
+            {queue.length ? queue.map(item=><tr key={item.id}><td>{new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</td><td className="student-name">{item.full_name}<small className="queue-number">N.º {item.student_number}</small></td><td>{item.school_year} / {item.class_name}</td><td><span className={`status ${item.status==='announced'?'present':'absent'}`}>{item.status==='announced'?'Chamado':'Pendente'}</span></td><td><div className="gate-actions"><button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={14}/> Chamar</button><button className="primary small-action" disabled={busyId===item.id} onClick={()=>void complete(item)}><Check size={14}/> Confirmar saída</button></div></td></tr>) : <tr><td colSpan={5} className="empty">Não existem pedidos de recolha pendentes.</td></tr>}
+          </tbody></table></div>
+        </section>
+      </section>
+    </main>
+  </div>;
 }
 
 function App() {
@@ -251,6 +365,7 @@ function App() {
   }
 
   if (!token || !user) return <Login onLogin={handleLogin} />;
+  if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
 
   return <div className="app-shell">
     <aside className="sidebar">

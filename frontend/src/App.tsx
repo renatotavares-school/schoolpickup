@@ -21,14 +21,17 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
 function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [cc, setCc] = useState('');
+  const [registerMode, setRegisterMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await fetch(API + '/v1/auth/login', {
+      const result = await fetch(API + (registerMode ? '/v1/auth/register-guardian' : '/v1/auth/login'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify(registerMode ? { fullName, email, password, cc } : { email, password })
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error || 'Não foi possível iniciar sessão.');
@@ -43,16 +46,63 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
       <h1>School Pickup</h1>
       <p className="muted">Gestão segura da recolha de alunos.</p>
       <form onSubmit={submit} className="login-form">
+        {registerMode && <><label>Nome completo<input autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} required /></label><label>Número do Cartão de Cidadão<input autoComplete="off" value={cc} onChange={e=>setCc(e.target.value)} required /></label></>}
         <label>Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@escola.pt" required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
         {error && <div className="notice error"><CircleAlert size={16}/>{error}</div>}
-        <button className="primary full" disabled={busy}>{busy ? 'A validar…' : 'Iniciar sessão'}</button>
+        <button className="primary full" disabled={busy}>{busy ? 'A validar…' : registerMode ? 'Criar conta' : 'Iniciar sessão'}</button>
       </form>
-      <div className="secure-note"><ShieldCheck size={15}/> Acesso reservado a utilizadores autorizados</div>
+      <button type="button" className="secondary full" style={{marginTop:10}} onClick={()=>{setRegisterMode(!registerMode);setError('');}}>{registerMode ? 'Já tenho conta — iniciar sessão' : 'Criar conta de encarregado / autorizado'}</button>
+      <div className="secure-note"><ShieldCheck size={15}/> Acesso reservado a pessoas identificadas nos registos da escola</div>
     </section>
   </main>;
 }
 
+
+type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string};
+function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()=>void}) {
+  const [students,setStudents]=useState<GuardianStudent[]>([]);
+  const [busyId,setBusyId]=useState('');
+  const [notice,setNotice]=useState<Notice|null>(null);
+  const [loading,setLoading]=useState(true);
+  const refresh=useCallback(async()=>{
+    try {
+      const data=await request<{students:GuardianStudent[]}>('/v1/students',token);
+      setStudents(data.students||[]);
+    } catch(err) {
+      const message=err instanceof Error?err.message:'Não foi possível carregar os alunos.';
+      setNotice({kind:'error',text:message});
+      if(/sessão inválida|expirada/i.test(message))logout();
+    } finally {setLoading(false);}
+  },[token,logout]);
+  useEffect(()=>{void refresh();},[refresh]);
+  async function pickup(student:GuardianStudent) {
+    setBusyId(student.id);
+    try {
+      await request('/v1/pickups',token,{method:'POST',body:JSON.stringify({studentId:student.id})});
+      setNotice({kind:'success',text:`Pedido de recolha de ${student.full_name} enviado à Portaria.`});
+    } catch(err) {setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível pedir a recolha.'});}
+    finally {setBusyId('');}
+  }
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
+      <div className="nav-label">FAMÍLIA</div><div className="nav-item active"><Users size={18}/> Os meus alunos</div>
+      <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Os meus alunos</h1></div><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div></header>
+      <section className="content">
+        {notice&&<div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
+        <section className="panel" style={{paddingBottom:22}}>
+          <div className="panel-heading"><div><h2>Alunos associados à tua identificação</h2><p>Podes pedir a recolha quando o aluno estiver na escola.</p></div><button className="secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Atualizar</button></div>
+          {loading?<p className="empty">A carregar…</p>:students.length?<div className="table-wrap"><table><thead><tr><th>Aluno</th><th>N.º</th><th>Ano / Turma</th><th>Ação</th></tr></thead><tbody>{students.map(student=><tr key={student.id}><td className="student-name">{student.full_name}</td><td>{student.student_number}</td><td>{student.school_year} / {student.class_name}</td><td><button className="primary small-action" disabled={busyId===student.id} onClick={()=>void pickup(student)}><Megaphone size={14}/>{busyId===student.id?'A enviar…':'Pedir recolha'}</button></td></tr>)}</tbody></table></div>:<p className="empty">Não foram encontrados alunos associados a esta conta. Contacta a secretaria.</p>}
+        </section>
+        <p className="footnote"><ShieldCheck size={14}/> As autorizações temporárias e os QR Codes serão disponibilizados numa fase seguinte.</p>
+      </section>
+    </main>
+  </div>;
+}
 
 type GateQueueItem = { id: string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string };
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
@@ -516,6 +566,7 @@ function App() {
 
   if (!token || !user) return <Login onLogin={handleLogin} />;
   if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
+  if (user.role === 'guardian') return <GuardianDashboard token={token} user={user} logout={logout} />;
 
   return <div className="app-shell">
     <aside className="sidebar">

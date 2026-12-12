@@ -203,7 +203,8 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       await request(`/v1/pickups/${item.id}/complete`, token, { method: 'POST' });
       setNotice({ kind: 'success', text: `Saída de ${item.full_name} confirmada.` });
       setConfirmExit(null);
-      await refresh();
+      setQuery('');
+      await refresh('');
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível confirmar a saída.' }); }
     finally { setBusyId(''); }
   }

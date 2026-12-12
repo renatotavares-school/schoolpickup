@@ -82,7 +82,7 @@ app.post('/v1/auth/register-guardian',async c=>{
   const password=String(body.password??'');
   const cc=String(body.cc??'').trim();
   if(!fullName||!email||!password||!cc)return json(c,{error:'Nome, email, password e Cartão de Cidadão são obrigatórios.'},400);
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'O registo ainda não está configurado.'},503);
   const sql=db(c.env),hash=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);

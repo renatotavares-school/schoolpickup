@@ -102,7 +102,7 @@ app.post('/v1/users',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>();
   const fullName=String(b.fullName??'').trim(),email=String(b.email??'').trim().toLowerCase(),password=String(b.password??'');
   if(!fullName||!email||!password)return json(c,{error:'Nome, email e password são obrigatórios.'},400);
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   const sql=db(c.env);
   const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) LIMIT 1',[email]);

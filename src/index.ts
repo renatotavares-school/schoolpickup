@@ -52,6 +52,11 @@ const auth = async (c:any,next:any) => {
   const token=(c.req.header('authorization')||'').replace(/^Bearer\s+/i,'');
   const claims=await verify(token,c.env.JWT_SECRET);
   if(!claims)return json(c,{error:'Sessão inválida ou expirada.'},401);
+  const sql=db(c.env);
+  const membership=await sql.query(`SELECT 1 FROM school_pickup.app_users u
+    JOIN school_pickup.school_memberships m ON m.user_id=u.id
+    WHERE u.id=$1 AND u.active=true AND m.school_id=$2 AND u.role=$3 LIMIT 1`,[claims.sub,claims.school,claims.role]);
+  if(!membership.length)return json(c,{error:'Acesso desativado ou sem associação à escola.'},401);
   c.set('claims',claims); return next();
 };
 const role = (...roles:Claims['role'][]) => async (c:any,next:any) => {

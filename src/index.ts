@@ -248,38 +248,66 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
   if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);
   if(!c.env.CC_LOOKUP_SECRET || c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de correspondência de CC em falta.'},503);
   const sql=db(c.env);let imported=0,updated=0,errors:any[]=[];
+  const toHex=(value:Uint8Array|null)=>value?Array.from(value).map(x=>x.toString(16).padStart(2,'0')).join(''):null;
   for(let i=0;i<items.length;i++){
     const s=items[i];
     const studentNumber=String(s.studentNumber??'').trim();
     try{
       if(!studentNumber||!s.name||!s.year||!s.className)throw new Error('Campos obrigatórios em falta');
-      const studentCcHash=await ccDigest(String(s.studentCc??''),c.env.CC_LOOKUP_SECRET);
-      const studentRows=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name,cc_lookup_hmac)
-        VALUES($1,$2,$3,$4,$5,$6)
-        ON CONFLICT(school_id,student_number) DO UPDATE SET
-          full_name=EXCLUDED.full_name,school_year=EXCLUDED.school_year,class_name=EXCLUDED.class_name,
-          cc_lookup_hmac=COALESCE(EXCLUDED.cc_lookup_hmac,school_pickup.students.cc_lookup_hmac),updated_at=now()
-        RETURNING id,(xmax=0) AS inserted`,
-        [cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim(),studentCcHash]);
-      const studentId=studentRows[0].id;
-      if(studentRows[0].inserted) imported++; else updated++;
+      const studentCcHash=toHex(await ccDigest(String(s.studentCc??''),c.env.CC_LOOKUP_SECRET));
+      const guardianRecords=[];
       for(const person of (Array.isArray(s.guardians)?s.guardians:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        await sql.query(`INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac)
-          VALUES($1,$2,$3) ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name
-        `,[cl.school,String(person.name).trim(),hash]);
-        const guardian=await sql.query('SELECT id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,hash]);
-        await sql.query(`INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)
-          VALUES($1,$2,'encarregado') ON CONFLICT DO NOTHING`,[studentId,guardian[0].id]);
+        if(hash)guardianRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash)});
       }
+      const authorizedRecords=[];
       for(const person of (Array.isArray(s.authorizedPeople)?s.authorizedPeople:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        await sql.query(`INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac)
-          VALUES($1,$2,$3,$4)
-          ON CONFLICT DO NOTHING`,[cl.school,studentId,String(person.name).trim(),hash]);
+        if(hash)authorizedRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash)});
       }
+      // One Neon HTTP query per student: upsert student, guardians, links and authorized people.
+      // This avoids exhausting the Cloudflare Worker subrequest budget with per-record SQL calls.
+      const result=await sql.query(`
+        WITH student_upsert AS (
+          INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name,cc_lookup_hmac)
+          VALUES($1,$2,$3,$4,$5,CASE WHEN $6::text IS NULL THEN NULL ELSE decode($6,'hex') END)
+          ON CONFLICT(school_id,student_number) DO UPDATE SET
+            full_name=EXCLUDED.full_name,school_year=EXCLUDED.school_year,class_name=EXCLUDED.class_name,
+            cc_lookup_hmac=COALESCE(EXCLUDED.cc_lookup_hmac,school_pickup.students.cc_lookup_hmac),updated_at=now()
+          RETURNING id,(xmax=0) AS inserted
+        ), guardian_input AS (
+          SELECT * FROM jsonb_to_recordset($7::jsonb) AS x(full_name text,cc_hash text)
+        ), guardian_upsert AS (
+          INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac)
+          SELECT $1,g.full_name,decode(g.cc_hash,'hex') FROM guardian_input g
+          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name
+          RETURNING id,cc_lookup_hmac
+        ), guardian_links AS (
+          INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)
+          SELECT st.id,gu.id,'encarregado'
+          FROM student_upsert st CROSS JOIN guardian_upsert gu
+          ON CONFLICT DO NOTHING
+          RETURNING 1
+        ), authorized_input AS (
+          SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text)
+        ), authorized_upsert AS (
+          INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac)
+          SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex')
+          FROM student_upsert st CROSS JOIN authorized_input a
+          ON CONFLICT DO NOTHING
+          RETURNING 1
+        )
+        SELECT st.id,st.inserted,
+          (SELECT count(*) FROM guardian_links) AS guardians_linked,
+          (SELECT count(*) FROM authorized_upsert) AS authorized_added
+        FROM student_upsert st
+      `,[
+        cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim(),
+        studentCcHash,JSON.stringify(guardianRecords),JSON.stringify(authorizedRecords)
+      ]);
+      if(result[0].inserted)imported++;else updated++;
     }catch(e:any){
       errors.push({row:i+2,studentNumber:studentNumber||null,message:e instanceof Error?e.message:'Erro ao importar o registo.'});
     }

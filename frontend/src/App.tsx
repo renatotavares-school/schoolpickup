@@ -134,7 +134,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>, cancelCurrent = true) {
     if (!('speechSynthesis' in window)) return;
     if (cancelCurrent) window.speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(`${student.full_name}, ${student.school_year}, turma ${student.class_name}.`);
+    const yearLabel = /\\bano\\b/i.test(student.school_year.trim())
+      ? student.school_year.trim()
+      : (/^\\d+[ºª.]?$/i.test(student.school_year.trim()) ? `${student.school_year.trim()} ano` : student.school_year.trim());
+    const speech = new SpeechSynthesisUtterance(`${student.full_name}, ${yearLabel}, turma ${student.class_name}.`);
     speech.lang = 'pt-PT';
     const voices = window.speechSynthesis.getVoices();
     const portugueseVoice = voices.find(voice => /^pt[-_]PT$/i.test(voice.lang))

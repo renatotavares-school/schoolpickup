@@ -94,6 +94,9 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
 
   useEffect(() => { setLoading(true); void refresh(); }, [refresh]);
   useEffect(() => {
+    focusStudentSearch();
+  }, [focusStudentSearch]);
+  useEffect(() => {
     const timer = window.setInterval(() => { void refresh(); }, 15000);
     return () => window.clearInterval(timer);
   }, [refresh]);

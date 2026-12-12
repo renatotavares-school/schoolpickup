@@ -98,7 +98,7 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
       (NOT EXISTS(SELECT 1 FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id)
        AND NOT EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id)) AS deletable
       FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id
-      WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND s.full_name ILIKE $2
+      WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND (s.full_name ILIKE $2 OR s.student_number ILIKE $2)
       AND ($3='' OR s.school_year=$3) AND ($4='' OR s.class_name=$4)
       ORDER BY s.active DESC,s.full_name`,[cl.school,`%${q}%`,year,className,includeInactive]);
   }

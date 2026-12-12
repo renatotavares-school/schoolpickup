@@ -71,10 +71,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const repeatBusyRef = useRef(false);
   queueRef.current = queue;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (searchTerm = query) => {
     try {
       const [studentData, queueData, insideData] = await Promise.all([
-        request<{students: Student[]}>(`/v1/students?q=${encodeURIComponent(query.trim())}`, token),
+        request<{students: Student[]}>(`/v1/students?q=${encodeURIComponent(searchTerm.trim())}`, token),
         request<{queue: GateQueueItem[]}>('/v1/pickups', token),
         request<{students: Student[]}>('/v1/attendance/inside', token)
       ]);
@@ -154,7 +154,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     try {
       await request('/v1/attendance/check-in', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       setNotice({ kind: 'success', text: `${student.full_name}: entrada registada.` });
-      await refresh();
+      await refresh('');
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a entrada.' }); }
     finally { setBusyId(''); }
   }

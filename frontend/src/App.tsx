@@ -204,7 +204,12 @@ function App() {
       const result = await request<{imported:number;errors:Array<{row:number;message:string}>}>('/v1/students/import', token, {
         method: 'POST', body: JSON.stringify({ students: records })
       });
-      setNotice({ kind: result.errors.length ? 'error' : 'success', text: `Importados ${result.imported} alunos. ${result.errors.length ? result.errors.length + ' linhas com erro.' : ''}` });
+      const errorDetails = result.errors.slice(0, 3).map(error => `Linha ${error.row}: ${error.message}`).join(' | ');
+      const remainingErrors = result.errors.length > 3 ? ` E mais ${result.errors.length - 3} erro(s).` : '';
+      setNotice({
+        kind: result.errors.length ? 'error' : 'success',
+        text: `Importados ${result.imported} alunos. ${result.errors.length ? result.errors.length + ' linha(s) não importada(s). ' + errorDetails + remainingErrors : 'Todos os registos foram importados.'}`
+      });
       await loadStudents(token);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Falha na importação.' }); }
     finally { if (fileRef.current) fileRef.current.value=''; }

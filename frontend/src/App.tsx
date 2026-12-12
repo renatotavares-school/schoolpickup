@@ -222,7 +222,11 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  return <div className="app-shell" onClickCapture={() => { window.setTimeout(() => quickSearchRef.current?.focus(), 0); }}>
+  return <div className="app-shell" onClickCapture={event => {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    window.setTimeout(() => quickSearchRef.current?.focus(), 0);
+  }}>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>

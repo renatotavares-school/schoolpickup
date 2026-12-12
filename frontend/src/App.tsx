@@ -451,7 +451,7 @@ function App() {
   }
 
   function parseCsv(text: string): Array<Record<string, string>> {
-    const lines = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim());
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
     if (lines.length < 2) throw new Error('O ficheiro não contém linhas de alunos.');
     const delimiter = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
     const split = (line: string) => {

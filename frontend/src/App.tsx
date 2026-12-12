@@ -134,9 +134,16 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>, cancelCurrent = true) {
     if (!('speechSynthesis' in window)) return;
     if (cancelCurrent) window.speechSynthesis.cancel();
-    const yearLabel = /\\bano\\b/i.test(student.school_year.trim())
-      ? student.school_year.trim()
-      : (/^\\d+[ºª.]?$/i.test(student.school_year.trim()) ? `${student.school_year.trim()} ano` : student.school_year.trim());
+    const rawYear = student.school_year.trim();
+    const ordinalYears: Record<string, string> = {
+      '1': 'Primeiro', '2': 'Segundo', '3': 'Terceiro', '4': 'Quarto',
+      '5': 'Quinto', '6': 'Sexto', '7': 'Sétimo', '8': 'Oitavo',
+      '9': 'Nono', '10': 'Décimo', '11': 'Décimo primeiro', '12': 'Décimo segundo',
+    };
+    const yearMatch = rawYear.match(/^(\\d+)[ºª.]?(?:\\s*ano)?$/i);
+    const yearLabel = yearMatch && ordinalYears[yearMatch[1]]
+      ? `${ordinalYears[yearMatch[1]]} ano`
+      : rawYear;
     const speech = new SpeechSynthesisUtterance(`${student.full_name}, ${yearLabel}, turma ${student.class_name}.`);
     speech.lang = 'pt-PT';
     const voices = window.speechSynthesis.getVoices();

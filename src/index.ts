@@ -75,6 +75,44 @@ app.use('*',async(c,next)=>{
 });
 app.get('/health',c=>json(c,{ok:true,service:'school-pickup-api'}));
 
+app.post('/v1/auth/register-guardian',async c=>{
+  const body=await c.req.json<any>();
+  const fullName=String(body.fullName??'').trim();
+  const email=String(body.email??'').trim().toLowerCase();
+  const password=String(body.password??'');
+  const cc=String(body.cc??'').trim();
+  if(!fullName||!email||!password||!cc)return json(c,{error:'Nome, email, password e Cartão de Cidadão são obrigatórios.'},400);
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
+  if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
+  if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'O registo ainda não está configurado.'},503);
+  const sql=db(c.env),hash=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
+  const guardianMatches=await sql.query('SELECT id,school_id FROM school_pickup.guardians WHERE cc_lookup_hmac=$1',[hash]);
+  const authorizedMatches=await sql.query('SELECT id,school_id FROM school_pickup.authorized_pickup_people WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
+  const matches=[...guardianMatches,...authorizedMatches];
+  if(!matches.length)return json(c,{error:'Não encontrámos este Cartão de Cidadão na relação de encarregados ou autorizados permanentes da escola. Confirma os dados com a secretaria.'},404);
+  const schoolIds=[...new Set(matches.map((m:any)=>m.school_id))];
+  if(schoolIds.length!==1)return json(c,{error:'Os dados estão associados a mais do que uma escola. Contacta a secretaria.'},409);
+  const schoolId=schoolIds[0];
+  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) LIMIT 1',[email]);
+  if(duplicate.length)return json(c,{error:'Já existe uma conta com este email. Inicia sessão ou contacta a escola.'},409);
+  const credentials=await hashPassword(password);
+  try{
+    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role)
+      VALUES($1,$1,$2,'guardian') RETURNING id,full_name,email,role`,[email,fullName]);
+    const user=created[0];
+    await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user.id,credentials.salt,credentials.hash]);
+    await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[schoolId,user.id]);
+    await sql.query('UPDATE school_pickup.guardians SET user_id=$1 WHERE cc_lookup_hmac=$2 AND school_id=$3',[user.id,hash,schoolId]);
+    await sql.query('UPDATE school_pickup.authorized_pickup_people SET user_id=$1 WHERE cc_lookup_hmac=$2 AND school_id=$3 AND active=true',[user.id,hash,schoolId]);
+    await audit(sql,schoolId,user.id,'guardian.self_registered','app_user',user.id,{email,matchedGuardianRecords:guardianMatches.length,matchedAuthorizedRecords:authorizedMatches.length});
+    const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
+    const claims:Claims={sub:user.id,school:schoolId,role:'guardian',exp:Math.floor(Date.now()/1000)+ttl};
+    return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:user.id,name:user.full_name,role:user.role,schoolId}},201);
+  }catch(e:any){
+    if(e?.code==='23505')return json(c,{error:'Já existe uma conta com este email ou Cartão de Cidadão.'},409);
+    throw e;
+  }
+});
 app.post('/v1/auth/login',async c=>{
   const {email,password}=await c.req.json<any>();
   if(!email||!password)return json(c,{error:'Email e password obrigatórios.'},400);
@@ -141,10 +179,13 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   const includeInactive=cl.role==='admin' && c.req.query('includeInactive')==='true';
   let rows;
   if(cl.role==='guardian'){
-    rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name
-      FROM school_pickup.students s JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
-      JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
-      WHERE s.school_id=$1 AND s.active=true AND s.full_name ILIKE $3 ORDER BY s.full_name`,[cl.school,cl.sub,`%${q}%`]);
+    rows=await sql.query(`SELECT DISTINCT s.id,s.student_number,s.full_name,s.school_year,s.class_name
+      FROM school_pickup.students s
+      LEFT JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
+      LEFT JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
+      LEFT JOIN school_pickup.authorized_pickup_people ap ON ap.student_id=s.id AND ap.user_id=$2 AND ap.active=true
+      WHERE s.school_id=$1 AND s.active=true AND (g.id IS NOT NULL OR ap.id IS NOT NULL)
+        AND s.full_name ILIKE $3 ORDER BY s.full_name`,[cl.school,cl.sub,`%${q}%`]);
   } else {
     rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,s.active,
       COALESCE(p.is_inside,false) AS is_inside,
@@ -252,7 +293,10 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
   if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
   if(cl.role==='guardian'){
     const rel=await sql.query(`SELECT 1 FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
-      WHERE sg.student_id=$1 AND g.user_id=$2`,[b.studentId,cl.sub]);
+      WHERE sg.student_id=$1 AND g.user_id=$2
+      UNION ALL
+      SELECT 1 FROM school_pickup.authorized_pickup_people ap WHERE ap.student_id=$1 AND ap.user_id=$2 AND ap.active=true
+      LIMIT 1`,[b.studentId,cl.sub]);
     if(!rel.length)return json(c,{error:'Não tem autorização para este aluno.'},403);
   }
   const inside=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[b.studentId]);

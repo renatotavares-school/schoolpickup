@@ -148,7 +148,15 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   async function quickCheckOut(student: Student) {
     setBusyId(student.id);
     try {
-      await request('/v1/attendance/check-out', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
+      // If this student has an active pickup request, complete that request
+      // (which also records checkout) instead of only recording attendance.
+      const activePickup = queue.find(item => item.student_number === student.student_number);
+      if (activePickup) {
+        await request(`/v1/pickups/${activePickup.id}/complete`, token, { method: 'POST' });
+        setQueue(current => current.filter(item => item.id !== activePickup.id));
+      } else {
+        await request('/v1/attendance/check-out', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
+      }
       setNotice({ kind: 'success', text: `Saída de ${student.full_name} registada.` });
       setConfirmQuickExit(null);
       setQuickStudent(null);

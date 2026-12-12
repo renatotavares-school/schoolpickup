@@ -143,7 +143,8 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       setNotice({ kind: 'success', text: `Saída de ${student.full_name} registada.` });
       setConfirmQuickExit(null);
       setQuickStudent(null);
-      await refresh();
+      setQuery('');
+      await refresh('');
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a saída.' }); }
     finally { setBusyId(''); }
   }
@@ -162,15 +163,17 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   }
 
   async function requestPickup(student: Student) {
-    if (quickStudent?.id === student.id) { setQuickStudent(null);  }
+    setQuickStudent(null);
+    setQuery('');
     setBusyId(student.id);
     try {
       const created = await request<{request: {id:string}} >('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       await request(`/v1/pickups/${created.request.id}/announce`, token, { method: 'POST' });
       speakStudentCall(student);
       setQuickStudent(null);
+      setQuery('');
       setNotice({ kind: 'success', text: `${student.full_name} chamado e adicionado à fila.` });
-      await refresh();
+      await refresh('');
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível pedir a chamada.' }); }
     finally { setBusyId(''); }
   }
@@ -242,7 +245,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     {confirmCancel && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmCancel(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CANCELAR CHAMADA</p><h2>Cancelar pedido de recolha</h2></div><button className="icon-button" onClick={()=>setConfirmCancel(null)}><X size={19}/></button></div><p>Queres cancelar a chamada de <strong>{confirmCancel.full_name}</strong>? O aluno será retirado da fila de recolhas.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmCancel(null)}>Voltar</button><button className="primary" disabled={busyId===confirmCancel.id} onClick={()=>void cancelPickup(confirmCancel)}><X size={16}/> Confirmar cancelamento</button></div></section></div>}
     {confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmQuickExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Registar saída do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmQuickExit(null)}><X size={19}/></button></div><p>Confirmas que <strong>{confirmQuickExit.full_name}</strong> saiu da escola?</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmQuickExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmQuickExit.id} onClick={()=>void quickCheckOut(confirmQuickExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
     {confirmExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Confirmar entrega do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmExit(null)}><X size={19}/></button></div><p>Confirmas que <strong>{confirmExit.full_name}</strong> foi entregue à pessoa autorizada e saiu da escola?</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmExit.id} onClick={()=>void complete(confirmExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
-    {quickStudent && !confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickStudent(null);}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">ALUNO SELECIONADO</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>setQuickStudent(null)} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={busyId===quickStudent.id || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={async()=>{await requestPickup(quickStudent);}}><Megaphone size={16}/> Chamar</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={()=>setConfirmQuickExit(quickStudent)}><LogOut size={16}/> Registar Saída</button></div></section></div>}
+    {quickStudent && !confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickStudent(null);}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">ALUNO SELECIONADO</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>setQuickStudent(null)} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={busyId===quickStudent.id || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={async()=>{await requestPickup(quickStudent);}}><Megaphone size={16}/> Chamar</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={()=>{setQuickStudent(null);setQuery('');setConfirmQuickExit(quickStudent);}}><LogOut size={16}/> Registar Saída</button></div></section></div>}
   </div>;
 }
 

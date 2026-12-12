@@ -166,7 +166,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       const created = await request<{request: {id:string}} >('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       await request(`/v1/pickups/${created.request.id}/announce`, token, { method: 'POST' });
       speakStudentCall(student);
-      setQuickStudent(null); setQuickNumber('');
+      setQuickStudent(null);
       setNotice({ kind: 'success', text: `${student.full_name} chamado e adicionado à fila.` });
       await refresh();
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível pedir a chamada.' }); }

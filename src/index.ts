@@ -127,7 +127,7 @@ app.post('/v1/auth/login',async c=>{
   const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
   return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id}});
 });
-app.get('/v1/me',auth,c=>json(c,{user:c.get('claims')}));
+app.get('/v1/me',auth,async c=>{const cl=c.get('claims'),sql=db(c.env);const rows=await sql.query('SELECT id,full_name,role FROM school_pickup.app_users WHERE id=$1 AND active=true',[cl.sub]);return json(c,{user:{...cl,name:rows[0]?.full_name||'Utilizador'}});});
 
 app.get('/v1/users',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);

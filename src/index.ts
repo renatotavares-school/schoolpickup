@@ -8,6 +8,7 @@ type Env = {
   BOOTSTRAP_SECRET: string;
   APP_ORIGIN: string;
   TOKEN_TTL_SECONDS?: string;
+  CC_LOOKUP_SECRET: string;
 };
 type Claims = { sub: string; school: string; role: 'admin'|'gate'|'guardian'; exp: number };
 type Vars = { claims: Claims };
@@ -194,29 +195,56 @@ app.delete('/v1/students/:id',auth,role('admin'),async c=>{
   return json(c,{deleted:true});
 });
 
+const ccDigest = async (value:string, secret:string) => {
+  const normalized=value.replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+  if(!normalized) return null;
+  const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const digest=await crypto.subtle.sign('HMAC',key,enc.encode(normalized));
+  return new Uint8Array(digest);
+};
 app.post('/v1/students/import',auth,role('admin'),async c=>{
   const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;
   if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);
-  const sql=db(c.env);let imported=0,errors:any[]=[];
+  if(!c.env.CC_LOOKUP_SECRET || c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de correspondência de CC em falta.'},503);
+  const sql=db(c.env);let imported=0,updated=0,errors:any[]=[];
   for(let i=0;i<items.length;i++){
     const s=items[i];
     const studentNumber=String(s.studentNumber??'').trim();
     try{
       if(!studentNumber||!s.name||!s.year||!s.className)throw new Error('Campos obrigatórios em falta');
-      const inserted=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(school_id,student_number) DO NOTHING RETURNING id`,
-        [cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim()]);
-      if(!inserted.length){
-        errors.push({row:i+2,studentNumber,message:`Já existe um aluno com o número ${studentNumber}. O registo existente não foi alterado.`});
-        continue;
+      const studentCcHash=await ccDigest(String(s.studentCc??''),c.env.CC_LOOKUP_SECRET);
+      const studentRows=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name,cc_lookup_hmac)
+        VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(school_id,student_number) DO UPDATE SET
+          full_name=EXCLUDED.full_name,school_year=EXCLUDED.school_year,class_name=EXCLUDED.class_name,
+          cc_lookup_hmac=COALESCE(EXCLUDED.cc_lookup_hmac,school_pickup.students.cc_lookup_hmac),updated_at=now()
+        RETURNING id,(xmax=0) AS inserted`,
+        [cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim(),studentCcHash]);
+      const studentId=studentRows[0].id;
+      if(studentRows[0].inserted) imported++; else updated++;
+      for(const person of (Array.isArray(s.guardians)?s.guardians:[])){
+        if(!person.cc||!person.name)continue;
+        const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
+        await sql.query(`INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac)
+          VALUES($1,$2,$3) ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name
+        `,[cl.school,String(person.name).trim(),hash]);
+        const guardian=await sql.query('SELECT id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,hash]);
+        await sql.query(`INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)
+          VALUES($1,$2,'encarregado') ON CONFLICT DO NOTHING`,[studentId,guardian[0].id]);
       }
-      imported++;
-    }catch(e){
+      for(const person of (Array.isArray(s.authorizedPeople)?s.authorizedPeople:[])){
+        if(!person.cc||!person.name)continue;
+        const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
+        await sql.query(`INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac)
+          VALUES($1,$2,$3,$4)
+          ON CONFLICT DO NOTHING`,[cl.school,studentId,String(person.name).trim(),hash]);
+      }
+    }catch(e:any){
       errors.push({row:i+2,studentNumber:studentNumber||null,message:e instanceof Error?e.message:'Erro ao importar o registo.'});
     }
   }
-  await audit(sql,cl.school,cl.sub,'students.imported','student',null,{imported,errors:errors.length});
-  return json(c,{imported,errors});
+  await audit(sql,cl.school,cl.sub,'students.imported','student',null,{imported,updated,errors:errors.length});
+  return json(c,{imported,updated,errors});
 });
 app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);

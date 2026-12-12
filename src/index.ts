@@ -48,6 +48,7 @@ const verify = async (token:string,secret:string):Promise<Claims|null> => {
     return c.exp>Date.now()/1000?c:null;
   } catch { return null; }
 };
+// Re-check active membership on every request so deactivated accounts lose access immediately.
 const auth = async (c:any,next:any) => {
   const token=(c.req.header('authorization')||'').replace(/^Bearer\s+/i,'');
   const claims=await verify(token,c.env.JWT_SECRET);

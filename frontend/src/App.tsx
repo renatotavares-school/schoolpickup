@@ -109,11 +109,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
             // A request cancelled or completed since the last refresh is simply skipped.
           }
         }
-        await refresh();
       } finally { repeatBusyRef.current = false; }
     }, 60000);
     return () => window.clearInterval(timer);
-  }, [token, refresh]);
+  }, [token]);
 
   async function searchQuickStudent(e?: FormEvent) {
     e?.preventDefault();

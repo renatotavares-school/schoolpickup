@@ -6,6 +6,7 @@ const API = 'https://schoolpickup.renato-tavares.workers.dev';
 type User = { id: string; name: string; role: string; schoolId: string };
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
+type GateUser = { id: string; full_name: string; email: string; active: boolean; created_at: string };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -180,6 +181,10 @@ function App() {
   const [showInactive, setShowInactive] = useState(false);
   const [form, setForm] = useState({ studentNumber: '', name: '', year: '', className: '' });
   const fileRef = useRef<HTMLInputElement>(null);
+  const [gateUsers, setGateUsers] = useState<GateUser[]>([]);
+  const [showGateUser, setShowGateUser] = useState(false);
+  const [gateUserForm, setGateUserForm] = useState({ fullName: '', email: '', password: '' });
+  const [gateUserBusy, setGateUserBusy] = useState(false);
 
   const logout = useCallback(() => {
     sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
@@ -209,6 +214,16 @@ function App() {
   }, [token, logout]);
 
   useEffect(() => { if (token && user) void loadStudents(token); }, [token, user, loadStudents]);
+  const loadGateUsers = useCallback(async (activeToken: string) => {
+    try {
+      const data = await request<{users: GateUser[]}>('/v1/users', activeToken);
+      setGateUsers(data.users || []);
+    } catch (err) {
+      setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível carregar os utilizadores da Portaria.' });
+    }
+  }, []);
+  useEffect(() => { if (token && user?.role === 'admin') void loadGateUsers(token); }, [token, user, loadGateUsers]);
+
 
   const filteredCount = students.length;
   const insideCount = useMemo(() => students.filter(s => s.is_inside).length, [students]);
@@ -217,6 +232,25 @@ function App() {
     sessionStorage.setItem('sp_token', newToken); setToken(newToken); setUser(newUser);
   }
 
+
+  async function createGateUser(e: FormEvent) {
+    e.preventDefault(); if (!token) return; setGateUserBusy(true);
+    try {
+      await request('/v1/users', token, { method: 'POST', body: JSON.stringify(gateUserForm) });
+      setGateUserForm({ fullName: '', email: '', password: '' }); setShowGateUser(false);
+      setNotice({ kind: 'success', text: 'Utilizador da Portaria criado com sucesso.' }); await loadGateUsers(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível criar o utilizador.' }); }
+    finally { setGateUserBusy(false); }
+  }
+  async function toggleGateUser(gateUser: GateUser) {
+    if (!token) return;
+    const action = gateUser.active ? 'desativar' : 'reativar';
+    if (!window.confirm('Queres ' + action + ' o acesso de ' + gateUser.full_name + '?')) return;
+    try {
+      await request('/v1/users/' + gateUser.id, token, { method: 'PATCH', body: JSON.stringify({ active: !gateUser.active }) });
+      setNotice({ kind: 'success', text: 'Acesso de ' + gateUser.full_name + (gateUser.active ? ' desativado.' : ' reativado.') }); await loadGateUsers(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível alterar o acesso.' }); }
+  }
   async function saveEdit(e: FormEvent) {
     e.preventDefault(); if (!token || !editing) return;
     try {
@@ -396,9 +430,23 @@ function App() {
           </div>
           <div className="table-footer"><span>{students.length} registo(s)</span><span>Dados do Colégio do Sardão</span></div>
         </section>
+
+        {user.role === 'admin' && <section className="panel gate-users-panel">
+          <div className="panel-heading"><div><h2>Utilizadores da Portaria</h2><p>Cria e gere os acessos das funcionárias da portaria.</p></div><button className="primary" onClick={()=>setShowGateUser(true)}><Plus size={16}/> Novo utilizador</button></div>
+          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
+            {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={4} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
+          </tbody></table></div>
+        </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados apresentados são acedidos através da API autenticada. Não importes números de Cartão de Cidadão nesta versão.</p>
       </section>
     </main>
+
+    {showGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowGateUser(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO ACESSO</p><h2>Criar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setShowGateUser(false)}><X size={19}/></button></div><form onSubmit={createGateUser} className="student-form">
+      <label>Nome completo<input value={gateUserForm.fullName} onChange={e=>setGateUserForm({...gateUserForm,fullName:e.target.value})} required /></label>
+      <label>Email<input type="email" autoComplete="off" value={gateUserForm.email} onChange={e=>setGateUserForm({...gateUserForm,email:e.target.value})} required /></label>
+      <label>Password inicial<input type="password" autoComplete="new-password" minLength={12} value={gateUserForm.password} onChange={e=>setGateUserForm({...gateUserForm,password:e.target.value})} required /><small className="field-hint">Mínimo de 12 caracteres. Comunica a password à funcionária por um canal seguro.</small></label>
+      <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowGateUser(false)}>Cancelar</button><button className="primary" disabled={gateUserBusy}><Plus size={16}/> {gateUserBusy ? "A criar…" : "Criar utilizador"}</button></div>
+    </form></section></div>}
     {editing && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">EDITAR REGISTO</p><h2>Editar aluno</h2></div><button className="icon-button" onClick={()=>setEditing(null)}><X size={19}/></button></div><form onSubmit={saveEdit} className="student-form"><label>Número do aluno<input value={editing.student_number} disabled /></label><label>Nome completo<input value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})} required /></label><div className="form-row"><label>Ano<input value={editing.school_year} onChange={e=>setEditing({...editing,school_year:e.target.value})} required /></label><label>Turma<input value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})} required /></label></div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {showAdd && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAdd(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar aluno</h2></div><button className="icon-button" onClick={()=>setShowAdd(false)}><X size={19}/></button></div><form onSubmit={addStudent} className="student-form">
       <label>Número do aluno<input value={form.studentNumber} onChange={e=>setForm({...form,studentNumber:e.target.value})} required/></label>

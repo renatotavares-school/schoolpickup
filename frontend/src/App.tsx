@@ -432,27 +432,31 @@ function App() {
       'Número do Aluno', 'CC Aluno', 'Nome', 'Ano', 'Turma',
       'CC Encarregado 1', 'Nome Encarregado 1',
       'CC Encarregado 2', 'Nome Encarregado 2',
-      'autorizado 1', 'autorizado 2', 'autorizado 3',
-      'autorizado 4', 'autorizado 5', 'autorizado 6'
+      'CC Autorizado 1', 'autorizado 1', 'CC Autorizado 2', 'autorizado 2',
+      'CC Autorizado 3', 'autorizado 3', 'CC Autorizado 4', 'autorizado 4',
+      'CC Autorizado 5', 'autorizado 5', 'CC Autorizado 6', 'autorizado 6'
     ];
     const studentsSheet = XLSX.utils.aoa_to_sheet([headers]);
     studentsSheet['!cols'] = [
       { wch: 18 }, { wch: 16 }, { wch: 32 }, { wch: 12 }, { wch: 14 },
       { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
-      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+      { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
+      { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
+      { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 }
     ];
-    studentsSheet['!autofilter'] = { ref: 'A1:O1' };
+    studentsSheet['!autofilter'] = { ref: 'A1:U1' };
     studentsSheet['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' };
 
     const instructions = [
       ['TEMPLATE DE IMPORTAÇÃO DE ALUNOS'],
       ['Preencha uma linha por aluno na folha "Alunos".'],
-      ['Campos obrigatórios para a importação atual: Número do Aluno, Nome, Ano e Turma.'],
-      ['Os restantes campos estão reservados para os dados dos alunos, encarregados de educação e pessoas autorizadas.'],
+      ['Campos obrigatórios: Número do Aluno, Nome, Ano e Turma.'],
+      ['Preencha os Cartões de Cidadão do aluno, dos encarregados e dos autorizados permanentes quando disponíveis.'],
+      ['Para cada autorizado, preencha CC Autorizado N e autorizado N com o número de CC e nome da pessoa.'],
       ['Não altere os nomes das colunas da primeira linha.'],
       ['O número do aluno tem de ser único. Registos com números já existentes serão ignorados e reportados como duplicados.'],
       ['Guarde o ficheiro em formato .xlsx antes de o carregar na aplicação.'],
-      ['Nota: nesta versão, a importação guarda apenas Número do Aluno, Nome, Ano e Turma. Os restantes campos não são importados.']
+      ['Os números de CC são utilizados apenas para correspondência segura; não são disponibilizados na interface.']
     ];
     const instructionsSheet = XLSX.utils.aoa_to_sheet(instructions);
     instructionsSheet['!cols'] = [{ wch: 115 }];
@@ -465,29 +469,44 @@ function App() {
   async function importCsv(file?: File) {
     if (!file || !token) return;
     try {
-      let records: Array<{studentNumber:string;name:string;year:string;className:string}>;
+      const normalize = (value: unknown) => String(value ?? '').trim();
+      const normalizeHeader = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      let rows: Record<string, unknown>[];
       if (/\.csv$/i.test(file.name)) {
-        records = parseCsv(await file.text());
+        const parsed = parseCsv(await file.text());
+        rows = parsed as unknown as Record<string, unknown>[];
       } else {
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-        if (!rows.length) throw new Error('O ficheiro não contém linhas de alunos.');
-        const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-        const headers = Object.keys(rows[0]);
-        const find = (aliases: string[]) => headers.find(header => aliases.includes(normalize(header)));
-        const numberKey = find(['numero do aluno','numero','studentnumber']);
-        const nameKey = find(['nome','name']);
-        const yearKey = find(['ano','year']);
-        const classKey = find(['turma','class','class_name']);
-        if (!numberKey || !nameKey || !yearKey || !classKey) throw new Error('Cabeçalhos necessários: Número do Aluno, Nome, Ano e Turma.');
-        records = rows.map(row => ({
-          studentNumber: String(row[numberKey] ?? '').trim(),
-          name: String(row[nameKey] ?? '').trim(),
-          year: String(row[yearKey] ?? '').trim(),
-          className: String(row[classKey] ?? '').trim()
-        })).filter(row => row.studentNumber && row.name && row.year && row.className);
+        rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
       }
+      if (!rows.length) throw new Error('O ficheiro não contém linhas de alunos.');
+      const headers = Object.keys(rows[0]);
+      const find = (aliases: string[]) => headers.find(header => aliases.includes(normalizeHeader(header)));
+      const get = (row: Record<string, unknown>, aliases: string[]) => {
+        const key = find(aliases);
+        return key ? normalize(row[key]) : '';
+      };
+      const numberKey = find(['numero do aluno','numero','studentnumber']);
+      const nameKey = find(['nome','name']);
+      const yearKey = find(['ano','year']);
+      const classKey = find(['turma','class','class_name']);
+      if (!numberKey || !nameKey || !yearKey || !classKey) throw new Error('Cabeçalhos necessários: Número do Aluno, Nome, Ano e Turma.');
+      const records = rows.map(row => ({
+        studentNumber: normalize(row[numberKey]),
+        name: normalize(row[nameKey]),
+        year: normalize(row[yearKey]),
+        className: normalize(row[classKey]),
+        studentCc: get(row, ['cc aluno','cartao de cidadao aluno']),
+        guardians: [1,2].map(n => ({
+          cc: get(row, [`cc encarregado ${n}`]),
+          name: get(row, [`nome encarregado ${n}`])
+        })).filter(person => person.cc && person.name),
+        authorizedPeople: [1,2,3,4,5,6].map(n => ({
+          cc: get(row, [`cc autorizado ${n}`]),
+          name: get(row, [`autorizado ${n}`, `nome autorizado ${n}`])
+        })).filter(person => person.cc && person.name)
+      })).filter(row => row.studentNumber && row.name && row.year && row.className);
       const result = await request<{imported:number;errors:Array<{row:number;message:string}>}>('/v1/students/import', token, {
         method: 'POST', body: JSON.stringify({ students: records })
       });
@@ -495,7 +514,7 @@ function App() {
       const remainingErrors = result.errors.length > 3 ? ` E mais ${result.errors.length - 3} erro(s).` : '';
       setNotice({
         kind: result.errors.length ? 'error' : 'success',
-        text: `Importados ${result.imported} alunos. ${result.errors.length ? result.errors.length + ' linha(s) não importada(s). ' + errorDetails + remainingErrors : 'Todos os registos foram importados.'}`
+        text: `Processados ${result.imported} alunos e respetivas associações. ${result.errors.length ? result.errors.length + ' linha(s) com problemas. ' + errorDetails + remainingErrors : 'Importação concluída sem erros.'}`
       });
       await loadStudents(token);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Falha na importação.' }); }
@@ -541,7 +560,7 @@ function App() {
             {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={4} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
         </section>}
-        <p className="footnote"><ShieldCheck size={14}/> Os dados apresentados são acedidos através da API autenticada. Não importes números de Cartão de Cidadão nesta versão.</p>
+        <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>
     </main>
 

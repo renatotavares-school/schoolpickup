@@ -83,6 +83,51 @@ app.post('/v1/auth/login',async c=>{
 });
 app.get('/v1/me',auth,c=>json(c,{user:c.get('claims')}));
 
+app.get('/v1/users',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const rows=await sql.query(`SELECT u.id,u.full_name,u.email,u.active,u.created_at
+    FROM school_pickup.app_users u
+    JOIN school_pickup.school_memberships m ON m.user_id=u.id
+    WHERE m.school_id=$1 AND u.role='gate'
+    ORDER BY u.active DESC,u.full_name`,[cl.school]);
+  return json(c,{users:rows});
+});
+app.post('/v1/users',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>();
+  const fullName=String(b.fullName??'').trim(),email=String(b.email??'').trim().toLowerCase(),password=String(b.password??'');
+  if(!fullName||!email||!password)return json(c,{error:'Nome, email e password são obrigatórios.'},400);
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
+  if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
+  const sql=db(c.env);
+  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) LIMIT 1',[email]);
+  if(duplicate.length)return json(c,{error:'Já existe um utilizador com este email.'},409);
+  const credentials=await hashPassword(password);
+  try{
+    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role)
+      VALUES($1,$1,$2,'gate') RETURNING id,full_name,email,active,created_at`,[email,fullName]);
+    const user=created[0];
+    await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user.id,credentials.salt,credentials.hash]);
+    await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[cl.school,user.id]);
+    await audit(sql,cl.school,cl.sub,'gate_user.created','app_user',user.id,{email});
+    return json(c,{user},201);
+  }catch(e:any){
+    if(e?.code==='23505')return json(c,{error:'Já existe um utilizador com este email.'},409);
+    throw e;
+  }
+});
+app.patch('/v1/users/:id',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),id=c.req.param('id');
+  const active=Boolean(b.active);
+  const rows=await sql.query(`UPDATE school_pickup.app_users u SET active=$3
+    WHERE u.id=$1 AND u.role='gate' AND EXISTS(
+      SELECT 1 FROM school_pickup.school_memberships m WHERE m.user_id=u.id AND m.school_id=$2
+    ) RETURNING u.id,u.full_name,u.email,u.active,u.created_at`,[id,cl.school,active]);
+  if(!rows.length)return json(c,{error:'Utilizador de Portaria não encontrado.'},404);
+  await audit(sql,cl.school,cl.sub,active?'gate_user.activated':'gate_user.deactivated','app_user',id,{email:rows[0].email});
+  return json(c,{user:rows[0]});
+});
+
+
 app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   const cl=c.get('claims'),sql=db(c.env),q=c.req.query('q')||'',year=c.req.query('year')||'',className=c.req.query('class')||'';
   const includeInactive=cl.role==='admin' && c.req.query('includeInactive')==='true';

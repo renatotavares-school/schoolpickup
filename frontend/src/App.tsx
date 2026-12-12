@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, CircleAlert, GraduationCap, LogOut, Pencil, Plus, Search, Trash2, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, Download, GraduationCap, LogOut, Pencil, Plus, Search, Trash2, UserX, ShieldCheck, Upload, Users, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
@@ -175,6 +175,41 @@ function App() {
     }));
   }
 
+  function downloadStudentTemplate() {
+    const headers = [
+      'Número do Aluno', 'CC Aluno', 'Nome', 'Ano', 'Turma',
+      'CC Encarregado 1', 'Nome Encarregado 1',
+      'CC Encarregado 2', 'Nome Encarregado 2',
+      'autorizado 1', 'autorizado 2', 'autorizado 3',
+      'autorizado 4', 'autorizado 5', 'autorizado 6'
+    ];
+    const studentsSheet = XLSX.utils.aoa_to_sheet([headers]);
+    studentsSheet['!cols'] = [
+      { wch: 18 }, { wch: 16 }, { wch: 32 }, { wch: 12 }, { wch: 14 },
+      { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
+      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+    ];
+    studentsSheet['!autofilter'] = { ref: 'A1:O1' };
+    studentsSheet['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' };
+
+    const instructions = [
+      ['TEMPLATE DE IMPORTAÇÃO DE ALUNOS'],
+      ['Preencha uma linha por aluno na folha "Alunos".'],
+      ['Campos obrigatórios para a importação atual: Número do Aluno, Nome, Ano e Turma.'],
+      ['Os restantes campos estão reservados para os dados dos alunos, encarregados de educação e pessoas autorizadas.'],
+      ['Não altere os nomes das colunas da primeira linha.'],
+      ['O número do aluno tem de ser único. Registos com números já existentes serão ignorados e reportados como duplicados.'],
+      ['Guarde o ficheiro em formato .xlsx antes de o carregar na aplicação.'],
+      ['Nota: nesta versão, a importação guarda apenas Número do Aluno, Nome, Ano e Turma. Os restantes campos não são importados.']
+    ];
+    const instructionsSheet = XLSX.utils.aoa_to_sheet(instructions);
+    instructionsSheet['!cols'] = [{ wch: 115 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, studentsSheet, 'Alunos');
+    XLSX.utils.book_append_sheet(workbook, instructionsSheet, 'Instruções');
+    XLSX.writeFile(workbook, 'Template_Importacao_Alunos_Colégio_do_Sardão.xlsx');
+  }
+
   async function importCsv(file?: File) {
     if (!file || !token) return;
     try {
@@ -235,7 +270,7 @@ function App() {
           <div className="stat-card"><span>Estado do serviço</span><strong className="service-state"><i/> Ligado</strong><small>API autenticada</small></div>
         </div>
         <section className="panel">
-          <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar Excel / CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
+          <div className="panel-heading"><div><h2>Alunos registados</h2><p>Consulta, pesquisa e mantém os registos escolares.</p></div><div className="panel-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e=>void importCsv(e.target.files?.[0])}/><button className="secondary" onClick={downloadStudentTemplate}><Download size={16}/> Template Excel</button><button className="secondary" onClick={()=>fileRef.current?.click()}><Upload size={16}/> Importar Excel / CSV</button><button className="primary" onClick={()=>setShowAdd(true)}><Plus size={17}/> Adicionar aluno</button></div></div>
           <div className="filters"><div className="search-box"><Search size={17}/><input placeholder="Pesquisar por nome…" value={query} onChange={e=>setQuery(e.target.value)}/></div><input className="filter-input" placeholder="Ano" value={year} onChange={e=>setYear(e.target.value)}/><input className="filter-input" placeholder="Turma" value={className} onChange={e=>setClassName(e.target.value)}/><label className="inactive-toggle"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/> Mostrar alunos inativos</label><button className="secondary refresh" onClick={()=>void loadStudents(token)}><ChevronDown size={16}/> Atualizar</button></div>
           <div className="table-wrap">
             <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th><th>Ações</th></tr></thead><tbody>

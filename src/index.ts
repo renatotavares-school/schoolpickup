@@ -21,7 +21,7 @@ const db = (env:Env) => neon(env.DATABASE_URL);
 const hashPassword = async (password:string, salt?:Uint8Array) => {
   const actualSalt=salt ?? crypto.getRandomValues(new Uint8Array(16));
   const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:actualSalt,iterations:100000,hash:'SHA-256'},key,256);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:actualSalt.buffer as ArrayBuffer,iterations:100000,hash:'SHA-256'},key,256);
   return {salt:b64u(actualSalt),hash:b64u(new Uint8Array(bits))};
 };
 const verifyPassword = async (password:string,salt:string,expected:string) => {

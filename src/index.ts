@@ -42,7 +42,8 @@ const verify = async (token:string,secret:string):Promise<Claims|null> => {
   try {
     const [h,p,s]=token.split('.');
     const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
-    const ok=await crypto.subtle.verify('HMAC',key,unb64u(s),enc.encode(`${h}.${p}`));
+    const signature=unb64u(s);
+    const ok=await crypto.subtle.verify('HMAC',key,signature.buffer as ArrayBuffer,enc.encode(`${h}.${p}`));
     if(!ok)return null;
     const c=JSON.parse(new TextDecoder().decode(unb64u(p))) as Claims;
     return c.exp>Date.now()/1000?c:null;

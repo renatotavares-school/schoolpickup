@@ -63,12 +63,10 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [quickNumber, setQuickNumber] = useState('');
   const [quickStudent, setQuickStudent] = useState<Student | null>(null);
-  const [quickBusy, setQuickBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState<GateQueueItem | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
-  const quickSearchRef = useRef<HTMLInputElement>(null);
+  const studentSearchRef = useRef<HTMLInputElement>(null);
   const queueRef = useRef<GateQueueItem[]>([]);
   const repeatBusyRef = useRef(false);
   queueRef.current = queue;
@@ -115,22 +113,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     return () => window.clearInterval(timer);
   }, [token]);
 
-  async function searchQuickStudent(e?: FormEvent) {
-    e?.preventDefault();
-    const number = quickNumber.trim();
-    if (!number) return;
-    setQuickBusy(true);
-    setQuickStudent(null);
-    try {
-      const data = await request<{students: Student[]}>(`/v1/students?q=${encodeURIComponent(number)}`, token);
-      const match = (data.students || []).find(student => student.student_number === number);
-      if (!match) throw new Error('Não foi encontrado nenhum aluno com esse número.');
-      setQuickStudent(match);
-    } catch (err) {
-      setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível pesquisar o aluno.' });
-    } finally { setQuickBusy(false); }
-  }
-
   function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>, cancelCurrent = true) {
     if (!('speechSynthesis' in window)) return;
     if (cancelCurrent) window.speechSynthesis.cancel();
@@ -154,18 +136,20 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   }
 
   async function quickCheckOut(student: Student) {
-    setQuickStudent(null); setQuickNumber(''); setQuickBusy(true);
+    setQuickStudent(null); setBusyId(student.id);
     try {
       await request('/v1/attendance/check-out', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       setNotice({ kind: 'success', text: `Saída de ${student.full_name} registada.` });
       setQuickStudent({ ...student, is_inside: false });
       await refresh();
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a saída.' }); }
-    finally { setQuickBusy(false); }
+    finally { setBusyId(''); }
   }
 
   async function checkIn(student: Student) {
-    if (quickStudent?.id === student.id) { setQuickStudent(null); setQuickNumber(''); }
+    setQuickStudent(null);
+    setQuery('');
+    window.setTimeout(() => studentSearchRef.current?.focus(), 0);
     setBusyId(student.id);
     try {
       await request('/v1/attendance/check-in', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
@@ -176,7 +160,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   }
 
   async function requestPickup(student: Student) {
-    if (quickStudent?.id === student.id) { setQuickStudent(null); setQuickNumber(''); }
+    if (quickStudent?.id === student.id) { setQuickStudent(null);  }
     setBusyId(student.id);
     try {
       const created = await request<{request: {id:string}} >('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
@@ -222,11 +206,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  return <div className="app-shell" onClickCapture={event => {
-    const target = event.target;
-    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-    window.setTimeout(() => quickSearchRef.current?.focus(), 0);
-  }}>
+  return <div className="app-shell">
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
@@ -241,16 +221,9 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
           <div className="stat-card"><span>Atualização</span><strong className="service-state"><i/> Automática</strong><small>Atualiza a cada 15 segundos</small></div>
         </div>
-        <section className="panel gate-panel quick-panel">
-          <div className="panel-heading"><div><h2>Entradas / chamadas rápidas</h2><p>Pesquisa diretamente pelo número do aluno. Preparado para futura leitura de QR code.</p></div></div>
-          <form className="gate-search" onSubmit={searchQuickStudent}>
-            <div className="search-box"><Search size={17}/><input ref={quickSearchRef} inputMode="numeric" autoComplete="off" placeholder="Número do aluno…" value={quickNumber} onChange={e=>setQuickNumber(e.target.value)} /></div>
-            <button className="primary" type="submit" disabled={quickBusy || !quickNumber.trim()}><Search size={16}/> {quickBusy ? 'A pesquisar…' : 'Pesquisar'}</button>
-          </form>
-        </section>
         <section className="panel gate-panel">
           <div className="panel-heading"><div><h2>Pesquisar aluno</h2><p>Regista a entrada ou solicita a chamada para recolha.</p></div></div>
-          <div className="gate-search"><div className="search-box"><Search size={17}/><input placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
+          <div className="gate-search"><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
           <div className="table-wrap"><table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano / Turma</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
             {students.length ? students.map(student=><tr key={student.id}><td className="number-cell">{student.student_number}</td><td className="student-name">{student.full_name}</td><td>{student.school_year} / {student.class_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside ? <button className="primary small-action" disabled={busyId===student.id} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button> : <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>) : <tr><td colSpan={5} className="empty">{loading?'A carregar…':'Não foram encontrados alunos.'}</td></tr>}
           </tbody></table></div>
@@ -265,7 +238,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     </main>
     {confirmCancel && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmCancel(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CANCELAR CHAMADA</p><h2>Cancelar pedido de recolha</h2></div><button className="icon-button" onClick={()=>setConfirmCancel(null)}><X size={19}/></button></div><p>Queres cancelar a chamada de <strong>{confirmCancel.full_name}</strong>? O aluno será retirado da fila de recolhas.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmCancel(null)}>Voltar</button><button className="primary" disabled={busyId===confirmCancel.id} onClick={()=>void cancelPickup(confirmCancel)}><X size={16}/> Confirmar cancelamento</button></div></section></div>}
     {confirmExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Confirmar entrega do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmExit(null)}><X size={19}/></button></div><p>Confirmas que <strong>{confirmExit.full_name}</strong> foi entregue à pessoa autorizada e saiu da escola?</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmExit.id} onClick={()=>void complete(confirmExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
-    {quickStudent && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickStudent(null);}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">OPERAÇÃO RÁPIDA</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>setQuickStudent(null)} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={quickBusy || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={quickBusy || !quickStudent.is_inside} onClick={async()=>{await requestPickup(quickStudent);}}><Megaphone size={16}/> Chamar</button><button className="secondary" disabled={quickBusy || !quickStudent.is_inside} onClick={()=>void quickCheckOut(quickStudent)}><LogOut size={16}/> Registar Saída</button></div></section></div>}
+    {quickStudent && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickStudent(null);}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">ALUNO SELECIONADO</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>setQuickStudent(null)} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={busyId===quickStudent.id || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={async()=>{await requestPickup(quickStudent);}}><Megaphone size={16}/> Chamar</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={()=>void quickCheckOut(quickStudent)}><LogOut size={16}/> Registar Saída</button></div></section></div>}
   </div>;
 }
 

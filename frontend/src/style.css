@@ -117,3 +117,6 @@
 .gate-pagination-controls button{font-size:10px;padding:8px 11px}
 .gate-pagination-controls button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:650px){.gate-pagination{align-items:flex-start;flex-direction:column}.gate-pagination-controls{width:100%;justify-content:space-between}.gate-pagination-controls button{min-height:40px}}
+
+.profile-settings-button{white-space:nowrap;gap:7px;}
+@media(max-width:720px){.profile-settings-button{font-size:12px;padding:8px 10px;}.guardian-topbar .top-actions{flex-wrap:wrap;justify-content:flex-start;}}

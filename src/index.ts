@@ -947,8 +947,8 @@ app.get('/v1/attendance/reports',auth,role('admin','gate'),async c=>{
  if(requestedDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate))return json(c,{error:'Data inválida.'},400);
  const dateRows=requestedDate?[{report_date:requestedDate}]:await sql.query('SELECT (now() AT TIME ZONE $1)::date::text AS report_date',[timezone]);
  const reportDate=String(dateRows[0].report_date);
- const rows=await sql.query("SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,entry.first_entry_at AS entry_at FROM school_pickup.students s LEFT JOIN LATERAL (SELECT MIN(ae.occurred_at) AS first_entry_at FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id AND ae.school_id=s.school_id AND ae.event_type='check_in' AND ae.occurred_at >= ($2::date::timestamp AT TIME ZONE $3) AND ae.occurred_at < (($2::date + INTERVAL '1 day')::timestamp AT TIME ZONE $3)) entry ON TRUE WHERE s.school_id=$1 AND s.active=true ORDER BY s.full_name,s.student_number",[cl.school,reportDate,timezone]);
- const withEntry=rows.filter((row:any)=>row.entry_at!==null),withoutEntry=rows.filter((row:any)=>row.entry_at===null);
+  const rows=await sql.query("SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,last_event.occurred_at AS entry_at,last_event.event_type AS last_event_type FROM school_pickup.students s LEFT JOIN LATERAL (SELECT ae.event_type,ae.occurred_at FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id AND ae.school_id=s.school_id AND ae.occurred_at >= ($2::date::timestamp AT TIME ZONE $3) AND ae.occurred_at < (($2::date + INTERVAL '1 day')::timestamp AT TIME ZONE $3) ORDER BY ae.occurred_at DESC,ae.id DESC LIMIT 1) last_event ON TRUE WHERE s.school_id=$1 AND s.active=true ORDER BY s.full_name,s.student_number",[cl.school,reportDate,timezone]);
+  const withEntry=rows.filter((row:any)=>row.last_event_type==='check_in'),withoutEntry=rows.filter((row:any)=>row.last_event_type!=='check_in');
  return json(c,{reportDate,timezone,withEntry,withoutEntry,totals:{active:rows.length,withEntry:withEntry.length,withoutEntry:withoutEntry.length}});
 });
 app.get('/v1/attendance/inside',auth,role('admin','gate'),async c=>{

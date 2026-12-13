@@ -3,7 +3,7 @@ import { BookOpen, Check, ChevronDown, CircleAlert, Download, GraduationCap, Log
 import * as XLSX from 'xlsx';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
-type User = { id: string; name: string; role: string; schoolId: string };
+type User = { id: string; name: string; role: string; schoolId: string; email?: string; phone?: string };
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
 type GateUser = { id: string; full_name: string; email: string; phone?: string; active: boolean; created_at: string };
@@ -60,6 +60,13 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
 }
 
 
+function ProfileSettings({token,user,onUpdated}:{token:string;user:User;onUpdated:(phone:string)=>void}) {
+  const [open,setOpen]=useState(false),[phone,setPhone]=useState(user.phone||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  useEffect(()=>{setPhone(user.phone||'');},[user.phone]);
+  async function save(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{const result=await request<{user:{phone:string}}>('/v1/me',token,{method:'PATCH',body:JSON.stringify({phone})});onUpdated(result.user.phone);setOpen(false);}catch(err){setError(err instanceof Error?err.message:'Não foi possível guardar o telemóvel.');}finally{setBusy(false);}}
+  return <><button type="button" className="secondary profile-settings-button" onClick={()=>setOpen(true)}><Pencil size={15}/> Os meus dados</button>{open&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">A MINHA CONTA</p><h2>Dados de acesso</h2></div><button className="icon-button" onClick={()=>setOpen(false)}><X size={19}/></button></div><form className="student-form" onSubmit={save}><label>Nome<input value={user.name} disabled/></label><label>Email<input value={user.email||'—'} disabled/></label><label>Telemóvel<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+351 9xx xxx xxx" required/></label><p className="muted">O telemóvel também pode ser utilizado para iniciar sessão, juntamente com a tua password.</p>{error&&<div className="notice error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancelar</button><button className="primary" disabled={busy}><Check size={16}/>{busy?'A guardar…':'Guardar'}</button></div></form></section></div>}</>;
+}
+
 type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;pickup_pending?:boolean};
 function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()=>void}) {
   const [students,setStudents]=useState<GuardianStudent[]>([]);
@@ -95,7 +102,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
       <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area guardian-main">
-      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div></header>
+      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
       <section className="content guardian-content">
         {notice&&<div className={`notice ${notice.kind}`} role="status">{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" aria-label="Fechar mensagem" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <section className="guardian-section">
@@ -307,7 +314,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><button className="avatar top-avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <div className="stats-grid gate-stats">

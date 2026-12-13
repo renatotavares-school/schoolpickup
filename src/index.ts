@@ -406,9 +406,11 @@ const encryptCC = async (value:string,secret:string):Promise<Uint8Array|null> =>
   const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(normalized)));
   const result=new Uint8Array(iv.length+cipher.length);result.set(iv);result.set(cipher,iv.length);return result;
 };
-const decryptCC = async (value:Uint8Array|null,secret:string):Promise<string|null> => {
-  if(!value||value.length<29)return null;
-  try {const key=await ccEncryptionKey(secret);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:value.slice(0,12)},key,value.slice(12));return new TextDecoder().decode(plain);} catch {return null;}
+const decryptCC = async (value:Uint8Array|string|null,secret:string):Promise<string|null> => {
+  if(!value)return null;
+  const bytes=value instanceof Uint8Array?value:(typeof value==='string'&&value.startsWith('\\\\x')?Uint8Array.from((value.slice(2).match(/.{1,2}/g)||[]).map(part=>parseInt(part,16))):null);
+  if(!bytes||bytes.length<29)return null;
+  try {const key=await ccEncryptionKey(secret);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));return new TextDecoder().decode(plain);} catch {return null;}
 };
 app.post('/v1/students/import',auth,role('admin'),async c=>{
   const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;

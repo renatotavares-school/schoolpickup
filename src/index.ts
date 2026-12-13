@@ -349,6 +349,69 @@ app.patch('/v1/users/:id',auth,role('admin'),async c=>{
 
 
 
+
+app.get('/v1/guardian/authorized-people',auth,role('guardian'),async c=>{
+ const cl=c.get('claims'),sql=db(c.env);
+ const rows=await sql.query(`SELECT min(ap.id::text) AS id,ap.full_name,encode(ap.cc_lookup_hmac,'hex') AS person_key,
+   json_agg(json_build_object('id',s.id,'full_name',s.full_name,'school_year',s.school_year,'class_name',s.class_name) ORDER BY s.full_name) AS students
+   FROM school_pickup.authorized_pickup_people ap
+   JOIN school_pickup.students s ON s.id=ap.student_id
+   JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
+   JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+   WHERE ap.school_id=$1 AND ap.active=true AND s.active=true AND g.user_id=$2 AND g.school_id=$1 AND g.active=true
+   GROUP BY ap.full_name,ap.cc_lookup_hmac ORDER BY ap.full_name`,[cl.school,cl.sub]);
+ return json(c,{people:rows});
+});
+app.post('/v1/guardian/authorized-people',auth,role('guardian'),async c=>{
+ const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
+ const fullName=String(b.fullName??'').trim(),cc=String(b.cc??'').trim(),studentIds=Array.isArray(b.studentIds)?[...new Set(b.studentIds.map((x:any)=>String(x)))]:[];
+ if(!fullName||!cc||!studentIds.length)return json(c,{error:'Nome, Cartão de Cidadão e pelo menos um aluno são obrigatórios.'},400);
+ if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'A gestão de autorizações ainda não está configurada.'},503);
+ const own=await sql.query(`SELECT count(DISTINCT s.id)::int AS count FROM school_pickup.guardians g JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id JOIN school_pickup.students s ON s.id=sg.student_id WHERE g.user_id=$1 AND g.school_id=$2 AND g.active=true AND s.active=true AND s.id=ANY($3::uuid[])`,[cl.sub,cl.school,studentIds]);
+ if(!own.length||own[0].count!==studentIds.length)return json(c,{error:'Um ou mais alunos não estão associados à tua conta.'},403);
+ const encrypted=await encryptCC(cc,c.env.CC_LOOKUP_SECRET),digest=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
+ for(const studentId of studentIds){
+  const found=await sql.query('SELECT id FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND student_id=$2 AND cc_lookup_hmac=$3 LIMIT 1',[cl.school,studentId,digest]);
+  if(found.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET full_name=$1,cc_encrypted=$2,active=true WHERE id=$3',[fullName,encrypted,found[0].id]);
+  else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_encrypted,cc_lookup_hmac,active) VALUES($1,$2,$3,$4,$5,true)',[cl.school,studentId,fullName,encrypted,digest]);
+ }
+ await audit(sql,cl.school,cl.sub,'guardian.authorized_person.created','authorized_pickup_person',null,{studentCount:studentIds.length});
+ return json(c,{ok:true},201);
+});
+app.patch('/v1/guardian/authorized-people/:id',auth,role('guardian'),async c=>{
+ const cl=c.get('claims'),id=c.req.param('id'),sql=db(c.env);
+ const rows=await sql.query(`SELECT ap.cc_lookup_hmac FROM school_pickup.authorized_pickup_people ap
+ JOIN school_pickup.students s ON s.id=ap.student_id JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
+ JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+ WHERE ap.id=$1 AND ap.school_id=$2 AND g.user_id=$3 AND g.active=true LIMIT 1`,[id,cl.school,cl.sub]);
+ if(!rows.length)return json(c,{error:'Autorizado não encontrado ou sem permissões.'},404);
+ await sql.query(`UPDATE school_pickup.authorized_pickup_people ap SET active=false WHERE ap.school_id=$1 AND ap.cc_lookup_hmac=$2
+ AND EXISTS(SELECT 1 FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id WHERE sg.student_id=ap.student_id AND g.user_id=$3 AND g.school_id=$1 AND g.active=true)`,[cl.school,rows[0].cc_lookup_hmac,cl.sub]);
+ await audit(sql,cl.school,cl.sub,'guardian.authorized_person.removed','authorized_pickup_person',id,{});
+ return json(c,{ok:true});
+});
+app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
+ const cl=c.get('claims'),sql=db(c.env);
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.phone,a.valid_on,a.used_at,a.revoked_at,a.created_at,
+  json_agg(json_build_object('id',s.id,'full_name',s.full_name,'school_year',s.school_year,'class_name',s.class_name) ORDER BY s.full_name) AS students
+  FROM school_pickup.pickup_authorizations a
+  JOIN school_pickup.guardians g ON g.id=a.created_by_guardian_id
+  LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id
+  JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id)
+  WHERE a.school_id=$1 AND g.user_id=$2 AND g.active=true
+  GROUP BY a.id ORDER BY a.valid_on DESC,a.created_at DESC`,[cl.school,cl.sub]);
+ const today=await sql.query("SELECT (now() AT TIME ZONE 'Europe/Lisbon')::date::text AS today");
+ return json(c,{authorizations:rows.map((r:any)=>({...r,status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'}))});
+});
+app.patch('/v1/guardian/temporary-authorizations/:id',auth,role('guardian'),async c=>{
+ const cl=c.get('claims'),id=c.req.param('id'),sql=db(c.env);
+ const rows=await sql.query(`UPDATE school_pickup.pickup_authorizations a SET revoked_at=now()
+ FROM school_pickup.guardians g WHERE a.id=$1 AND a.school_id=$2 AND a.created_by_guardian_id=g.id AND g.user_id=$3 AND g.active=true AND a.used_at IS NULL AND a.revoked_at IS NULL
+ RETURNING a.id`,[id,cl.school,cl.sub]);
+ if(!rows.length)return json(c,{error:'A autorização não pode ser revogada (pode já ter sido utilizada ou não pertencer à tua conta).'},409);
+ await audit(sql,cl.school,cl.sub,'temporary_pickup_authorization.revoked','pickup_authorization',id,{});
+ return json(c,{ok:true});
+});
 app.post('/v1/temporary-authorizations',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
  const fullName=String(b.fullName??'').trim(),phone=normalizePhone(String(b.phone??'')),cc=String(b.cc??'').trim(),authorizedDate=String(b.authorizedDate??'').trim();

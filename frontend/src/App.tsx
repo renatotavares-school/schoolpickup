@@ -1,7 +1,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Download, GraduationCap, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
+import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
+import { Html5Qrcode } from 'html5-qrcode';
 
 const API = (import.meta.env.VITE_API_URL || 'https://schoolpickup.renato-tavares.workers.dev').replace(/\/$/, '');
 type User = { id: string; name: string; role: string; schoolId: string; email?: string; phone?: string };
@@ -49,6 +50,32 @@ function StudentQrPanel({token,student}:{token:string;student:Student}) {
     {busy?<p className="muted">A carregar QR Code…</p>:image?<div style={{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}><img src={image} alt={'QR Code de entrada de '+student.full_name} width={180} height={180}/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="secondary" onClick={print}>Imprimir QR Code</button><button type="button" className="secondary" onClick={()=>void renew()} disabled={renewing}>{renewing?'A criar…':'Apagar e criar novo'}</button></div></div>:<button type="button" className="secondary" onClick={()=>void load()}>Tentar novamente</button>}
     {error&&<p className="notice error" role="alert">{error}</p>}
   </section>;
+}
+
+
+function GateQrScanner({onDetected,onClose}:{onDetected:(payload:string)=>void;onClose:()=>void}) {
+  const [cameraError,setCameraError]=useState('');
+  const [starting,setStarting]=useState(true);
+  useEffect(()=>{
+    let cancelled=false;
+    const scanner=new Html5Qrcode('gate-qr-reader');
+    void scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:240,height:240},aspectRatio:1},
+      async decodedText=>{
+        try{await scanner.stop();}catch{}
+        onDetected(decodedText);
+      },()=>{}).then(()=>{if(!cancelled)setStarting(false);}).catch(err=>{
+        if(!cancelled){setStarting(false);setCameraError(err instanceof Error?err.message:'Não foi possível iniciar a câmara.');}
+      });
+    return ()=>{cancelled=true;void scanner.stop().catch(()=>{});};
+  },[onDetected]);
+  return <div className="modal-backdrop"><section className="modal qr-scanner-modal">
+    <div className="modal-head"><div><p className="eyebrow">REGISTO DE ENTRADA</p><h2>Ler QR Code do aluno</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Fechar"><X size={19}/></button></div>
+    <p className="muted">Aponta a câmara traseira do equipamento ao QR Code do aluno.</p>
+    <div id="gate-qr-reader" className="gate-qr-reader"/>
+    {starting&&!cameraError&&<p className="muted">A iniciar câmara…</p>}
+    {cameraError&&<div className="notice error"><CircleAlert size={16}/><span>{cameraError} Confirma que autorizaste o acesso à câmara e que estás a utilizar HTTPS.</span></div>}
+    <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>Fechar leitor</button></div>
+  </section></div>;
 }
 
 function formatPhoneDisplay(value?: string | null) { return value ? value.replace(/^\+351/, '').replace(/^\+/, '') : '—'; }
@@ -245,6 +272,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [confirmQuickExit, setConfirmQuickExit] = useState<Student | null>(null);
   const [quickExitPersonId,setQuickExitPersonId]=useState('');
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
+  const [showQrScanner,setShowQrScanner]=useState(false);
   const studentSearchRef = useRef<HTMLInputElement>(null);
   const focusStudentSearch = useCallback(() => {
     window.setTimeout(() => studentSearchRef.current?.focus(), 0);
@@ -372,6 +400,20 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
+
+  const handleQrDetected=useCallback(async(qrPayload:string)=>{
+    setShowQrScanner(false);
+    setBusyId('qr-scan');
+    try{
+      const result=await request<{checkedIn:boolean;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
+      setNotice({kind:'success',text:`${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
+      setQuery('');
+      await refresh('');
+    }catch(err){
+      setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível validar o QR Code.'});
+    }finally{setBusyId('');}
+  },[token,refresh]);
+
   async function requestPickup(student: Student) {
     setQuickStudent(null);setQuery('');setSelectedPickupPerson('');setPickupPeople([]);setBusyId(student.id);
     try {
@@ -461,7 +503,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         </div>
         <section className="panel gate-panel">
           <div className="panel-heading"><div><h2>Pesquisar aluno</h2><p>Regista a entrada ou solicita a chamada para recolha.</p></div></div>
-          <div className="gate-search"><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
+          <div className="gate-search"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
           <div className="gate-mobile-students">{visibleStudents.map(student=><article className="gate-mobile-card" key={student.id}>
   <div className="gate-mobile-card-head"><strong>{student.full_name}</strong><span className={student.is_inside?'present':'absent'}>{student.is_inside?'Na escola':'Fora'}</span></div>
   <p>N.º {student.student_number} · {student.school_year} ano · Turma {student.class_name}</p>
@@ -498,6 +540,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     {pendingGateCall && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">IDENTIFICAR RESPONSÁVEL</p><h2>Quem vem buscar o aluno?</h2></div><button className="icon-button" onClick={()=>{setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}><X size={19}/></button></div><p>Antes de chamar <strong>{pendingGateCall.full_name}</strong>, seleciona o Encarregado de Educação ou autorizado que ficará associado à recolha.</p><div className="pickup-person-select"><label htmlFor="pickup-person-select">Encarregado / Autorizado</label><select id="pickup-person-select" value={selectedPickupPerson} onChange={e=>setSelectedPickupPerson(e.target.value)}><option value="">Seleciona uma pessoa…</option>{pickupPeople.map(person=><option key={person.id} value={person.id}>{person.full_name} — {person.type==='guardian'?'Encarregado':'Autorizado'} — CC: {person.cc||'não registado'}</option>)}</select></div><div className="modal-actions"><button className="secondary" onClick={()=>{setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}>Cancelar</button><button className="primary" disabled={!selectedPickupPerson||busyId===pendingGateCall.id} onClick={()=>void createGatePickup()}><Megaphone size={16}/> Confirmar e chamar</button></div></section></div>}
     {confirmExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Confirmar entrega do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmExit(null)}><X size={19}/></button></div><p>Confirma a saída de <strong>{confirmExit.full_name}</strong>?</p><div className="pickup-person-confirm"><strong>{confirmExit.source==='guardian_app'?'Pedido efetuado por':'Responsável pela recolha'}</strong><span>{confirmExit.pickup_person_name||'Nome não disponível'}</span><small>CC: {confirmExit.pickup_person_cc||'Não registado — confirmar com a secretaria'}</small><p>Valida visualmente que a pessoa presente corresponde à identificação acima.</p></div><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmExit.id} onClick={()=>void complete(confirmExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
     {quickStudent && !confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setQuickStudent(null);setQuery('');focusStudentSearch();}}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">ALUNO SELECIONADO</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>{setQuickStudent(null);setQuery('');focusStudentSearch();}} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={busyId===quickStudent.id || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside || !!quickStudent.pickup_pending} onClick={async()=>{await requestPickup(quickStudent);}}>{quickStudent.pickup_pending?<Check size={16}/>:<Megaphone size={16}/>} {quickStudent.pickup_pending?'Pedido já efetuado':'Chamar'}</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={()=>{setQuickStudent(null);setQuery('');void openQuickExit(quickStudent);}}><LogOut size={16}/> Registar Saída</button></div></section></div>}
+    {showQrScanner&&<GateQrScanner onDetected={handleQrDetected} onClose={()=>setShowQrScanner(false)}/>}
   </div>;
 }
 

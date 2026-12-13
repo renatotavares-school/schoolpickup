@@ -327,7 +327,8 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   if(cl.role==='guardian'){
     rows=await sql.query(`SELECT DISTINCT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
       EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr
-        WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced')) AS pickup_pending
+        WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate')) AS pickup_pending,
+       (SELECT pr.status FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate') ORDER BY pr.requested_at DESC LIMIT 1) AS pickup_status
       FROM school_pickup.students s
       LEFT JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
       LEFT JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
@@ -494,7 +495,7 @@ app.get('/v1/pickups',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query(`SELECT pr.id,pr.status,pr.source,pr.requested_at,pr.announced_count,s.student_number,s.full_name,s.school_year,s.class_name
     FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id
-    WHERE pr.school_id=$1 AND pr.status IN ('pending','announced') ORDER BY pr.requested_at`,[cl.school]);
+    WHERE pr.school_id=$1 AND pr.status IN ('pending','announced','at_gate') ORDER BY pr.requested_at`,[cl.school]);
   return json(c,{queue:rows});
 });
 app.post('/v1/pickups/:id/announce',auth,role('admin','gate'),async c=>{
@@ -504,6 +505,14 @@ app.post('/v1/pickups/:id/announce',auth,role('admin','gate'),async c=>{
   if(!r.length)return json(c,{error:'Chamada não encontrada ou já concluída.'},404);
   await audit(sql,cl.school,cl.sub,'pickup.announced','pickup_request',r[0].id,{count:r[0].announced_count});
   return json(c,{request:r[0]});
+});
+app.post('/v1/pickups/:id/at-gate',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='at_gate',at_gate_at=now()
+    WHERE id=$1 AND school_id=$2 AND status='announced' RETURNING id,student_id`,[c.req.param('id'),cl.school]);
+  if(!r.length)return json(c,{error:'Só é possível confirmar "Na Portaria" depois de chamar o aluno.'},409);
+  await audit(sql,cl.school,cl.sub,'pickup.at_gate','pickup_request',r[0].id);
+  return json(c,{atGate:true});
 });
 app.post('/v1/pickups/:id/cancel',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);

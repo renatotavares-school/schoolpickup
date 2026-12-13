@@ -23,6 +23,39 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
   return payload as T;
 }
 
+
+type PublicCall = {id:string;display_name:string;school_year:string;class_name:string;status:'announced'|'at_gate';requested_at:string;at_gate_at:string|null};
+function PublicCallsDisplay(){
+  const [calls,setCalls]=useState<PublicCall[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [updatedAt,setUpdatedAt]=useState<Date|null>(null);
+  const refresh=useCallback(async()=>{
+    try{
+      const response=await fetch(API+'/v1/public/calls',{headers:{'Cache-Control':'no-cache'}});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Não foi possível carregar as chamadas.');
+      setCalls(data.calls||[]);setError('');setUpdatedAt(new Date());
+    }catch(err){setError(err instanceof Error?err.message:'Falha de comunicação com o servidor.');}
+    finally{setLoading(false);}
+  },[]);
+  useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),10000);return()=>window.clearInterval(timer);},[refresh]);
+  return <main className="public-calls-page">
+    <header className="public-calls-header">
+      <div className="public-calls-brand"><div className="public-calls-mark"><GraduationCap size={30}/></div><div><span>COLÉGIO DO SARDÃO</span><h1>Chamadas de alunos</h1></div></div>
+      <div className="public-calls-live"><span className="public-live-dot"/><span>Atualização automática</span></div>
+    </header>
+    <section className="public-calls-content">
+      <div className="public-calls-intro"><p>ALUNOS A RECOLHER</p><h2>{calls.length===0?'':calls.length===1?'1 aluno chamado':calls.length+' alunos chamados'}</h2><span>Por favor, dirija-se à Portaria quando o aluno estiver indicado como pronto.</span></div>
+      {error?<div className="public-calls-empty"><strong>Não foi possível atualizar o ecrã.</strong><span>{error}</span></div>:loading?<div className="public-calls-empty"><span className="public-calls-loader"/>A carregar chamadas…</div>:calls.length===0?<div className="public-calls-empty"><div className="public-empty-icon"><Check size={30}/></div><strong>Não existem alunos chamados neste momento</strong><span>Quando um aluno for chamado, o nome aparecerá aqui.</span></div>:<div className="public-calls-grid">{calls.map(call=><article className={'public-call-card '+(call.status==='at_gate'?'ready':'called')} key={call.id}>
+        <div className="public-call-student"><strong>{call.display_name}</strong><span>{call.school_year} ano · Turma {call.class_name}</span></div>
+        <div className={'public-call-status '+(call.status==='at_gate'?'ready':'called')}>{call.status==='at_gate'?'PRONTO NA PORTARIA':'CHAMADO'}</div>
+      </article>)}</div>}
+    </section>
+    <footer className="public-calls-footer"><span>School Pickup · Colégio do Sardão</span><span>{updatedAt?'Atualizado às '+updatedAt.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'A aguardar atualização'}</span></footer>
+  </main>;
+}
+
 function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
   const [identifier, setIdentifier] = useState('');
   const [phone, setPhone] = useState('');
@@ -698,7 +731,7 @@ function App() {
     finally { if (fileRef.current) fileRef.current.value=''; }
   }
 
-  if (!token || !user) return <Login onLogin={handleLogin} />;
+  if (window.location.pathname.replace(/\\/$/,'') === '/chamadas') return <PublicCallsDisplay />;\n  if (!token || !user) return <Login onLogin={handleLogin} />;
   if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
   if (user.role === 'guardian') return <GuardianDashboard token={token} user={user} logout={logout} />;
 

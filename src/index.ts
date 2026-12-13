@@ -586,7 +586,7 @@ app.post('/v1/pickups/:id/at-gate',auth,role('admin','gate'),async c=>{
 app.post('/v1/pickups/:id/cancel',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='cancelled'
-    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
   if(!r.length)return json(c,{error:'Chamada não encontrada ou já concluída.'},404);
   await audit(sql,cl.school,cl.sub,'pickup.cancelled','pickup_request',r[0].id);
   return json(c,{cancelled:true});
@@ -597,7 +597,7 @@ app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
     FROM school_pickup.pickup_requests WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate')`,[id,cl.school]);
   if(!requestRows.length)return json(c,{error:'Chamada não encontrada.'},404);
   const pickup=requestRows[0];
-  if(!pickup.pickup_person_name||!pickup.pickup_person_cc_encrypted){
+  if(!pickup.pickup_person_name){
     return json(c,{error:'A pessoa responsável pela recolha não está identificada. Cancela este pedido e cria uma nova chamada selecionando o Encarregado/Autorizado.'},409);
   }
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()

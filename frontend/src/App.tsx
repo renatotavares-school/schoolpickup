@@ -380,6 +380,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [quickExitPersonId,setQuickExitPersonId]=useState('');
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
   const [showQrScanner,setShowQrScanner]=useState(false);
+  const [showRefreshInfo,setShowRefreshInfo]=useState(false);
   const studentSearchRef = useRef<HTMLInputElement>(null);
   const focusStudentSearch = useCallback(() => {
     window.setTimeout(() => studentSearchRef.current?.focus(), 0);
@@ -627,11 +628,24 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
-          <div className="stat-card"><span>Atualização</span><strong className="service-state"><i/> Automática</strong><small>Atualiza a cada 15 segundos</small></div>
+          <div className="stat-card refresh-stat-card"><span>Atualização</span><div className="refresh-indicator-wrap"><button type="button" className="refresh-indicator" aria-label="Detalhes da atualização automática" aria-expanded={showRefreshInfo} onClick={()=>setShowRefreshInfo(value=>!value)}><i/></button>{showRefreshInfo&&<div className="refresh-info-popover">Atualização automática a cada 15 segundos.</div>}</div></div>
         </div>
+<div className="gate-qr-top"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button></div>
+        <section className="panel gate-panel queue-panel">
+          <div className="panel-heading"><div><h2>Fila de recolhas</h2><p>Chama os alunos e confirma a entrega à pessoa autorizada.</p></div></div>
+          <div className="gate-mobile-queue">{queue.map(item=><article className="gate-mobile-card" key={item.id}>
+  <div className="gate-mobile-card-head"><strong>{item.full_name}</strong><span className={'queue-status-'+(item.status==='at_gate'?'at-gate':item.status==='announced'?'announced':'pending')}>{item.status==='at_gate'?'Na Portaria':item.status==='announced'?'Chamado':'Pendente'}</span></div>
+  <p>{item.school_year} ano · Turma {item.class_name} · N.º {item.student_number}</p>
+  <small>Pedido às {new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</small>
+  <div className="gate-mobile-actions">{item.status==='pending'&&<button className="secondary" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={17}/> Chamar</button>}{item.status==='announced'&&<button className="secondary" disabled={busyId===item.id} onClick={()=>void confirmAtGate(item)}><Check size={17}/> Na Portaria</button>}<button className="primary" disabled={busyId===item.id} onClick={()=>void openConfirmExit(item)}><Check size={17}/> Confirmar saída</button><button className="secondary cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={17}/> Cancelar</button></div>
+</article>)}{!queue.length&&<div className="gate-mobile-empty">Não existem pedidos de recolha pendentes.</div>}</div>
+<div className="table-wrap"><table><thead><tr><th>Pedido</th><th>Aluno</th><th>Ano / Turma</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
+            {queue.length ? queue.map(item=><tr key={item.id}><td>{new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</td><td className="student-name">{item.full_name}<small className="queue-number">N.º {item.student_number}</small></td><td>{item.school_year} / {item.class_name}</td><td><span className={`status queue-status-${item.status==='at_gate'?'at-gate':item.status==='announced'?'announced':'pending'}`}>{item.status==='at_gate'?'Na Portaria':item.status==='announced'?'Chamado':'Pendente'}</span></td><td><div className="gate-actions">{item.status==='announced'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void confirmAtGate(item)}><Check size={14}/> Na Portaria</button>}{item.status==='pending'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={14}/> Chamar</button>}<button className="primary small-action" disabled={busyId===item.id} onClick={()=>void openConfirmExit(item)}><Check size={14}/> Confirmar saída</button><button className="secondary small-action cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={14}/> Cancelar chamada</button></div></td></tr>) : <tr><td colSpan={5} className="empty">Não existem pedidos de recolha pendentes.</td></tr>}
+          </tbody></table></div>
+        </section>
         <section className="panel gate-panel">
           <div className="panel-heading"><div><h2>Pesquisar aluno</h2><p>Regista a entrada ou solicita a chamada para recolha.</p></div></div>
-          <div className="gate-search"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
+          <div className="gate-search"><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
           <div className="gate-mobile-students">{visibleStudents.map(student=><article className="gate-mobile-card" key={student.id}>
   <div className="gate-mobile-card-head"><strong>{student.full_name}</strong><span className={student.is_inside?'present':'absent'}>{student.is_inside?'Na escola':'Fora'}</span></div>
   <p>N.º {student.student_number} · {student.school_year} ano · Turma {student.class_name}</p>
@@ -648,18 +662,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
               <button className="secondary" disabled={studentPage===studentPageCount} onClick={()=>setStudentPage(page=>Math.min(studentPageCount,page+1))}>Seguinte</button>
             </div>
           </div>}
-        </section>
-        <section className="panel gate-panel queue-panel">
-          <div className="panel-heading"><div><h2>Fila de recolhas</h2><p>Chama os alunos e confirma a entrega à pessoa autorizada.</p></div></div>
-          <div className="gate-mobile-queue">{queue.map(item=><article className="gate-mobile-card" key={item.id}>
-  <div className="gate-mobile-card-head"><strong>{item.full_name}</strong><span className={'queue-status-'+(item.status==='at_gate'?'at-gate':item.status==='announced'?'announced':'pending')}>{item.status==='at_gate'?'Na Portaria':item.status==='announced'?'Chamado':'Pendente'}</span></div>
-  <p>{item.school_year} ano · Turma {item.class_name} · N.º {item.student_number}</p>
-  <small>Pedido às {new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</small>
-  <div className="gate-mobile-actions">{item.status==='pending'&&<button className="secondary" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={17}/> Chamar</button>}{item.status==='announced'&&<button className="secondary" disabled={busyId===item.id} onClick={()=>void confirmAtGate(item)}><Check size={17}/> Na Portaria</button>}<button className="primary" disabled={busyId===item.id} onClick={()=>void openConfirmExit(item)}><Check size={17}/> Confirmar saída</button><button className="secondary cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={17}/> Cancelar</button></div>
-</article>)}{!queue.length&&<div className="gate-mobile-empty">Não existem pedidos de recolha pendentes.</div>}</div>
-<div className="table-wrap"><table><thead><tr><th>Pedido</th><th>Aluno</th><th>Ano / Turma</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
-            {queue.length ? queue.map(item=><tr key={item.id}><td>{new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</td><td className="student-name">{item.full_name}<small className="queue-number">N.º {item.student_number}</small></td><td>{item.school_year} / {item.class_name}</td><td><span className={`status queue-status-${item.status==='at_gate'?'at-gate':item.status==='announced'?'announced':'pending'}`}>{item.status==='at_gate'?'Na Portaria':item.status==='announced'?'Chamado':'Pendente'}</span></td><td><div className="gate-actions">{item.status==='announced'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void confirmAtGate(item)}><Check size={14}/> Na Portaria</button>}{item.status==='pending'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={14}/> Chamar</button>}<button className="primary small-action" disabled={busyId===item.id} onClick={()=>void openConfirmExit(item)}><Check size={14}/> Confirmar saída</button><button className="secondary small-action cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={14}/> Cancelar chamada</button></div></td></tr>) : <tr><td colSpan={5} className="empty">Não existem pedidos de recolha pendentes.</td></tr>}
-          </tbody></table></div>
         </section>
       </section>
     </main>

@@ -503,7 +503,6 @@
 .public-calls-column .public-call-student span{font-size:12px}
 .public-calls-column-empty{padding:28px 12px;text-align:center;color:#8293a4;font-size:14px}
 @media(max-width:760px){
- .public-calls-column.waiting .public-calls-column-list{grid-template-columns:1fr}
  .public-calls-content{padding:16px 0}
  .public-calls-columns{grid-template-columns:1fr;gap:14px}
  .public-calls-column{padding:14px}

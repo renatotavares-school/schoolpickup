@@ -533,7 +533,11 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     }finally{
       setShowQrScanner(false);
       setBusyId('');
-      window.setTimeout(()=>studentSearchRef.current?.focus(),100);
+      // Keep the search field focused after QR scans only on desktop.
+      // On phones this opens the virtual keyboard and gets in the way of the next scan.
+      if(window.matchMedia('(min-width: 651px)').matches){
+        window.setTimeout(()=>studentSearchRef.current?.focus(),100);
+      }
     }
   },[token,refresh]);
 

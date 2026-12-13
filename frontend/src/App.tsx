@@ -32,7 +32,7 @@ function PublicCallsDisplay(){
   const [updatedAt,setUpdatedAt]=useState<Date|null>(null);
   const refresh=useCallback(async()=>{
     try{
-      const response=await fetch(API+'/v1/public/calls',{headers:{'Cache-Control':'no-cache'}});
+      const response=await fetch(API+'/v1/public/calls',{cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'Não foi possível carregar as chamadas.');
       setCalls(data.calls||[]);setError('');setUpdatedAt(new Date());

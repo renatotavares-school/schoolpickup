@@ -71,7 +71,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User, rememberMe: b
     try {
       const result = await fetch(API + (registerMode ? '/v1/auth/register-guardian' : '/v1/auth/login'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(registerMode ? { fullName, email: identifier, phone, password, cc } : { identifier, password })
+        body: JSON.stringify(registerMode ? { fullName, email: identifier, phone, password, cc } : { identifier, password, rememberMe })
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error || 'Não foi possível iniciar sessão.');

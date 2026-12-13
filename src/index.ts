@@ -409,13 +409,13 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
       for(const person of (Array.isArray(s.guardians)?s.guardians:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        if(hash)guardianRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),phone:normalizePhone(String(person.phone??''))});
+        if(hash)guardianRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),cc_encrypted:toHex(await encryptCC(String(person.cc),c.env.CC_LOOKUP_SECRET)),phone:normalizePhone(String(person.phone??''))});
       }
       const authorizedRecords=[];
       for(const person of (Array.isArray(s.authorizedPeople)?s.authorizedPeople:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        if(hash)authorizedRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),phone:normalizePhone(String(person.phone??''))});
+        if(hash)authorizedRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),cc_encrypted:toHex(await encryptCC(String(person.cc),c.env.CC_LOOKUP_SECRET)),phone:normalizePhone(String(person.phone??''))});
       }
       // One Neon HTTP query per student: upsert student, guardians, links and authorized people.
       // This avoids exhausting the Cloudflare Worker subrequest budget with per-record SQL calls.
@@ -428,11 +428,11 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
             cc_lookup_hmac=COALESCE(EXCLUDED.cc_lookup_hmac,school_pickup.students.cc_lookup_hmac),updated_at=now()
           RETURNING id,(xmax=0) AS inserted
         ), guardian_input AS (
-          SELECT * FROM jsonb_to_recordset($7::jsonb) AS x(full_name text,cc_hash text,phone text)
+          SELECT * FROM jsonb_to_recordset($7::jsonb) AS x(full_name text,cc_hash text,cc_encrypted text,phone text)
         ), guardian_upsert AS (
-          INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone)
-          SELECT $1,g.full_name,decode(g.cc_hash,'hex'),g.phone FROM guardian_input g
-          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone),active=true,active=true
+          INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,cc_encrypted,phone)
+          SELECT $1,g.full_name,decode(g.cc_hash,'hex'),decode(g.cc_encrypted,'hex'),g.phone FROM guardian_input g
+          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,cc_encrypted=EXCLUDED.cc_encrypted,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone),active=true
           RETURNING id,cc_lookup_hmac
         ), guardian_links AS (
           INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)
@@ -443,8 +443,8 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
         ), authorized_input AS (
           SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text,phone text)
         ), authorized_upsert AS (
-          INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,phone)
-          SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex'),a.phone
+          INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,cc_encrypted,phone)
+          SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex'),decode(a.cc_encrypted,'hex'),a.phone
           FROM student_upsert st CROSS JOIN authorized_input a
           ON CONFLICT DO NOTHING
           RETURNING 1
@@ -469,13 +469,16 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
   const s=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[b.studentId,cl.school]);
   if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
+  let pickupPerson:any=null;
   if(cl.role==='guardian'){
-    const rel=await sql.query(`SELECT 1 FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
-      WHERE sg.student_id=$1 AND g.user_id=$2
+    const rel=await sql.query(`SELECT g.full_name,g.cc_encrypted,'guardian'::text AS person_role FROM school_pickup.student_guardians sg
+      JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+      WHERE sg.student_id=$1 AND g.user_id=$2 AND g.active=true
       UNION ALL
-      SELECT 1 FROM school_pickup.authorized_pickup_people ap WHERE ap.student_id=$1 AND ap.user_id=$2 AND ap.active=true
-      LIMIT 1`,[b.studentId,cl.sub]);
+      SELECT ap.full_name,ap.cc_encrypted,'authorized'::text FROM school_pickup.authorized_pickup_people ap
+      WHERE ap.student_id=$1 AND ap.user_id=$2 AND ap.active=true LIMIT 1`,[b.studentId,cl.sub]);
     if(!rel.length)return json(c,{error:'Não tem autorização para este aluno.'},403);
+    pickupPerson=rel[0];
   }
   const inside=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[b.studentId]);
   if(!inside.length||!inside[0].is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
@@ -486,17 +489,42 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
     if(activeRequest.length)return json(c,{request:activeRequest[0],alreadyPending:true});
   }
   const source=cl.role==='guardian'?'guardian_app':'gate';
-  const r=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source)
-    VALUES($1,$2,$3,$4) RETURNING id,status,requested_at`,[cl.school,b.studentId,cl.sub,source]);
-  await audit(sql,cl.school,cl.sub,'pickup.requested','pickup_request',r[0].id,{source});
+  const r=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source,pickup_person_name,pickup_person_cc_encrypted,pickup_person_role)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,status,requested_at`,[cl.school,b.studentId,cl.sub,source,pickupPerson?.full_name||null,pickupPerson?.cc_encrypted||null,pickupPerson?.person_role||null]);
+  await audit(sql,cl.school,cl.sub,'pickup.requested','pickup_request',r[0].id,{source,pickupPersonRole:pickupPerson?.person_role||null});
   return json(c,{request:r[0]},201);
 });
 app.get('/v1/pickups',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
-  const rows=await sql.query(`SELECT pr.id,pr.status,pr.source,pr.requested_at,pr.announced_count,s.student_number,s.full_name,s.school_year,s.class_name
+  const rows=await sql.query(`SELECT pr.id,pr.status,pr.source,pr.requested_at,pr.announced_count,
+      pr.pickup_person_name,pr.pickup_person_cc_encrypted,pr.pickup_person_role,
+      s.student_number,s.full_name,s.school_year,s.class_name,
+      u.full_name AS requester_name
     FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id
+    LEFT JOIN school_pickup.app_users u ON u.id=pr.requested_by_user_id
     WHERE pr.school_id=$1 AND pr.status IN ('pending','announced','at_gate') ORDER BY pr.requested_at`,[cl.school]);
-  return json(c,{queue:rows});
+  const queue=await Promise.all(rows.map(async(row:any)=>({
+    ...row,
+    pickup_person_name:row.pickup_person_name|| (row.source==='guardian_app'?row.requester_name:null),
+    pickup_person_cc:await decryptCC(row.pickup_person_cc_encrypted,c.env.CC_LOOKUP_SECRET),
+    pickup_person_cc_encrypted:undefined
+  })));
+  return json(c,{queue});
+});
+app.get('/v1/students/:id/pickup-people',auth,role('admin','gate'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env),studentId=c.req.param('id');
+  const student=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
+  if(!student.length)return json(c,{error:'Aluno não encontrado.'},404);
+  const rows=await sql.query(`SELECT g.id AS person_id,'guardian'::text AS person_type,g.full_name,g.cc_encrypted
+    FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+    WHERE sg.student_id=$1 AND g.school_id=$2 AND g.active=true
+    UNION ALL
+    SELECT ap.id,'authorized'::text,ap.full_name,ap.cc_encrypted
+    FROM school_pickup.authorized_pickup_people ap
+    WHERE ap.student_id=$1 AND ap.school_id=$2 AND ap.active=true
+    ORDER BY full_name`,[studentId,cl.school]);
+  const people=await Promise.all(rows.map(async(row:any)=>({id:row.person_id,type:row.person_type,full_name:row.full_name,cc:await decryptCC(row.cc_encrypted,c.env.CC_LOOKUP_SECRET)})));
+  return json(c,{people});
 });
 app.post('/v1/pickups/:id/announce',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
@@ -523,14 +551,32 @@ app.post('/v1/pickups/:id/cancel',auth,role('admin','gate'),async c=>{
   return json(c,{cancelled:true});
 });
 app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
-  const cl=c.get('claims'),sql=db(c.env);
+  const cl=c.get('claims'),b=await c.req.json<any>().catch(()=>({})),sql=db(c.env),id=c.req.param('id');
+  const requestRows=await sql.query(`SELECT id,student_id,source,pickup_person_name,pickup_person_cc_encrypted
+    FROM school_pickup.pickup_requests WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate')`,[id,cl.school]);
+  if(!requestRows.length)return json(c,{error:'Chamada não encontrada.'},404);
+  const pickup=requestRows[0];
+  if(pickup.source==='gate'){
+    if(!b.personId||!['guardian','authorized'].includes(b.personType))return json(c,{error:'Seleciona a pessoa que está a recolher o aluno.'},400);
+    const personRows=b.personType==='guardian'
+      ?await sql.query(`SELECT g.full_name,g.cc_encrypted FROM school_pickup.guardians g
+          JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
+          WHERE g.id=$1 AND sg.student_id=$2 AND g.school_id=$3 AND g.active=true`,[b.personId,pickup.student_id,cl.school])
+      :await sql.query(`SELECT full_name,cc_encrypted FROM school_pickup.authorized_pickup_people
+          WHERE id=$1 AND student_id=$2 AND school_id=$3 AND active=true`,[b.personId,pickup.student_id,cl.school]);
+    if(!personRows.length)return json(c,{error:'A pessoa selecionada não está autorizada a recolher este aluno.'},403);
+    await sql.query(`UPDATE school_pickup.pickup_requests SET pickup_person_name=$2,pickup_person_cc_encrypted=$3,pickup_person_role=$4
+      WHERE id=$1`,[id,personRows[0].full_name,personRows[0].cc_encrypted,b.personType]);
+  }else if(!pickup.pickup_person_name){
+    return json(c,{error:'Não foi possível identificar quem fez o pedido. Contacta a secretaria antes de confirmar.'},409);
+  }
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()
-    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
-  if(!r.length)return json(c,{error:'Chamada não encontrada.'},404);
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate') RETURNING id,student_id,pickup_person_name,pickup_person_role`,[id,cl.school]);
+  if(!r.length)return json(c,{error:'A chamada já foi concluída.'},409);
   await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id)
     VALUES($1,$2,'check_out',$3)`,[cl.school,r[0].student_id,cl.sub]);
-  await audit(sql,cl.school,cl.sub,'student.checked_out','student',r[0].student_id,{pickupRequestId:r[0].id});
-  return json(c,{completed:true});
+  await audit(sql,cl.school,cl.sub,'student.checked_out','student',r[0].student_id,{pickupRequestId:r[0].id,pickupPersonName:r[0].pickup_person_name,pickupPersonRole:r[0].pickup_person_role});
+  return json(c,{completed:true,pickupPersonName:r[0].pickup_person_name});
 });
 app.post('/v1/attendance/check-in',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),{studentId}=await c.req.json<any>(),sql=db(c.env);

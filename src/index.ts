@@ -372,7 +372,7 @@ app.get('/v1/temporary-authorizations/public/:token',async c=>{
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Esta autorização não existe ou foi revogada.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
- if(authorizedDate!==today)return json(c,{error:authorizedDate<today?'Esta autorização já expirou.':'Este QR Code só estará disponível na data autorizada ('+authorizedDate+').' },410);
+ if(authorizedDate<today)return json(c,{error:'Esta autorização já expirou.'},410);
  return json(c,{authorization:{fullName:rows[0].full_name,authorizedDate,students:rows.map((r:any)=>({id:r.student_id,full_name:r.student_name,school_year:r.school_year,class_name:r.class_name}))},qrPayload:'TP1.'+token});
 });
 app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
@@ -395,6 +395,7 @@ app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
  const calls=[];
  for(const studentId of studentIds){
   const student=rows.find((r:any)=>r.student_id===studentId);
+  if(!student)throw new Error('Aluno não encontrado na autorização temporária.');
   const created=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source,status,pickup_authorization_id,pickup_person_name,pickup_person_cc_encrypted,pickup_person_role,announced_count,last_announced_at) VALUES($1,$2,$3,'third_party_qr','announced',$4,$5,$6,'authorized',1,now()) RETURNING id`,[cl.school,studentId,cl.sub,rows[0].id,rows[0].full_name,rows[0].cc_encrypted]);
   await audit(sql,cl.school,cl.sub,'pickup.announced_by_temporary_qr','pickup_request',created[0].id,{authorizationId:rows[0].id,studentId});
   calls.push({id:created[0].id,student:{id:studentId,full_name:student.student_name,student_number:student.student_number,school_year:student.school_year,class_name:student.class_name}});

@@ -122,3 +122,15 @@
 @media(max-width:720px){.profile-settings-button{font-size:12px;padding:8px 10px;}.guardian-topbar .top-actions{flex-wrap:wrap;justify-content:flex-start;}}
 
 .sidebar button.nav-item{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit;color:#c1d0dd}.sidebar button.nav-item.active{background:#1b496a;color:#fff}.student-form select[multiple]{min-height:150px;padding:10px;border:1px solid #d5e0e9;border-radius:9px;background:#fff;color:#20384d}.student-form .check-field{display:flex;align-items:center;gap:8px;font-size:13px}.student-form .check-field input{width:auto}
+
+
+/* Per-student contact association editor */
+.association-list{display:flex;flex-direction:column;gap:12px;margin:8px 0 4px}
+.association-list h3{font-size:14px;margin:0;color:#526984}
+.association-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(155px,190px) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #dce5ef;border-radius:10px;background:#fbfcfe}
+.association-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.association-row strong{font-size:13px;color:#243b58;overflow-wrap:anywhere}
+.association-row small{font-size:12px;color:#8192a8}
+.association-row select,.association-add select,.association-add input{min-width:0;width:100%;height:40px;border:1px solid #d7e1ed;border-radius:8px;padding:0 10px;background:#fff;color:#29415f}
+.association-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,190px) minmax(120px,150px) auto;gap:8px;align-items:center;padding-top:8px;border-top:1px solid #e8edf3}
+@media(max-width:640px){.association-row{grid-template-columns:1fr}.association-add{grid-template-columns:1fr}.association-row .small-action{justify-self:start}}

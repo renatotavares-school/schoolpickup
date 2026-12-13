@@ -244,14 +244,14 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
       LEFT JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
       LEFT JOIN school_pickup.authorized_pickup_people ap ON ap.student_id=s.id AND ap.user_id=$2 AND ap.active=true
       WHERE s.school_id=$1 AND s.active=true AND (g.id IS NOT NULL OR ap.id IS NOT NULL)
-        AND translate(lower(s.full_name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiiooooouuuuc') LIKE '%' || lower($3) || '%' ORDER BY s.full_name`,[cl.school,cl.sub,normalizedQ]);
+        AND translate(lower(s.full_name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') LIKE '%' || lower($3) || '%' ORDER BY s.full_name`,[cl.school,cl.sub,normalizedQ]);
   } else {
     rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,s.active,
       COALESCE(p.is_inside,false) AS is_inside,
       (NOT EXISTS(SELECT 1 FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id)
        AND NOT EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id)) AS deletable
       FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id
-      WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND (translate(lower(s.full_name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiiooooouuuuc') LIKE '%' || lower($2) || '%' OR s.student_number ILIKE $2)
+      WHERE s.school_id=$1 AND (s.active=true OR $5=true) AND (translate(lower(s.full_name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') LIKE '%' || lower($2) || '%' OR s.student_number ILIKE $2)
       AND ($3='' OR s.school_year=$3) AND ($4='' OR s.class_name=$4)
       ORDER BY s.active DESC,s.full_name`,[cl.school,normalizedQ,year,className,includeInactive]);
   }

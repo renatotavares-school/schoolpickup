@@ -67,15 +67,45 @@ async function loadStudents(q=''){
 }
 function renderStudents(){
  const content=document.querySelector<HTMLDivElement>('#content')!;
- content.innerHTML=`<section class="panel stack"><div class="actions"><div><h1 class="title">${user?.role==='guardian'?'Os meus educandos':'Gestão de alunos'}</h1><div class="muted">${user?.role==='guardian'?'Apresente o QR Code do aluno à Portaria para registar a entrada.':'Os alunos são geridos centralmente pela escola.'}</div></div>${user?.role==='admin'?'<button class="right" id="newStudent">Adicionar aluno</button>':''}</div>
- <div class="field"><label for="search">Pesquisar aluno</label><input id="search" placeholder="Nome ou número de aluno"></div><div id="studentList" class="stack"></div></section>`;
- const paint=()=>{const list=document.querySelector<HTMLDivElement>('#studentList')!;list.innerHTML=students.length?students.map(s=>`<article class="student-card"><div><div class="student-name">${esc(s.full_name)}</div><div class="student-meta">N.º ${esc(s.student_number)} · ${esc(s.school_year)} · Turma ${esc(s.class_name)} ${s.active===false?'<span class="status warn">Inativo</span>':''}</div></div><div class="actions"><button data-qr="${s.id}">Mostrar QR</button>${user?.role==='admin'?'<button class="secondary" data-edit="'+s.id+'">Editar</button>':''}</div></article>`).join(''):'<div class="empty">Não foram encontrados alunos associados a esta conta.</div>';
+ const isAdmin=user?.role==='admin';
+ const activeCount=students.filter(s=>s.active!==false).length;
+ content.innerHTML=`<section class="stack">
+  <div class="actions"><div><h1 class="title">${isAdmin?'Gestão de alunos':'Os meus educandos'}</h1><div class="muted">${isAdmin?'Consulte as fichas dos alunos e gira os respetivos QR Codes de entrada.':'Apresente o QR Code do aluno à Portaria para registar a entrada.'}</div></div>${isAdmin?'<button class="right" id="newStudent">Adicionar aluno</button>':''}</div>
+  ${isAdmin?`<div class="grid"><div class="panel"><div class="muted">Total de alunos apresentados</div><div class="title">${students.length}</div></div><div class="panel"><div class="muted">Alunos ativos</div><div class="title">${activeCount}</div></div><div class="panel"><div class="muted">Alunos inativos</div><div class="title">${students.length-activeCount}</div></div></div>`:''}
+  <section class="panel stack"><div class="field"><label for="search">Pesquisar aluno</label><input id="search" placeholder="Nome ou número de aluno"></div><div id="studentList" class="stack"></div></section>
+ </section>`;
+ const paint=()=>{const list=document.querySelector<HTMLDivElement>('#studentList')!;list.innerHTML=students.length?students.map(s=>`<article class="student-card"><div><div class="student-name">${esc(s.full_name)}</div><div class="student-meta">N.º ${esc(s.student_number)} · ${esc(s.school_year)} · Turma ${esc(s.class_name)} ${s.active===false?'<span class="status warn">Inativo</span>':''}</div></div><div class="actions">${isAdmin?'<button data-profile="'+s.id+'">Abrir ficha</button>':'<button data-qr="'+s.id+'">Mostrar QR de entrada</button>'}</div></article>`).join(''):'<div class="empty">Não foram encontrados alunos associados a esta conta.</div>';
  list.querySelectorAll<HTMLButtonElement>('[data-qr]').forEach(b=>b.onclick=()=>showQr(b.dataset.qr!));
- list.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b=>b.onclick=()=>editStudent(b.dataset.edit!));
+ list.querySelectorAll<HTMLButtonElement>('[data-profile]').forEach(b=>b.onclick=()=>viewStudent(b.dataset.profile!));
  };
  paint();
  document.querySelector<HTMLInputElement>('#search')!.oninput=async e=>{try{await loadStudents((e.target as HTMLInputElement).value);paint()}catch(err){content.insertAdjacentHTML('beforeend',message((err as Error).message))}};
  document.querySelector('#newStudent')?.addEventListener('click',()=>studentForm());
+}
+function viewStudent(id:string){
+ const s=students.find(x=>x.id===id);if(!s)return;
+ const content=document.querySelector<HTMLDivElement>('#content')!;
+ content.innerHTML=`<section class="stack">
+  <div class="actions"><button class="secondary" id="backStudents">← Voltar aos alunos</button><span class="right status ${s.active===false?'warn':'ok'}">${s.active===false?'Inativo':'Ativo'}</span></div>
+  <section class="panel stack">
+   <div><div class="muted">Ficha do aluno</div><h1 class="title">${esc(s.full_name)}</h1><div class="muted">N.º ${esc(s.student_number)}</div></div>
+   <div class="grid">
+    <div><div class="muted">Ano letivo</div><strong>${esc(s.school_year)}</strong></div>
+    <div><div class="muted">Turma</div><strong>${esc(s.class_name)}</strong></div>
+    <div><div class="muted">Presença</div><strong>${s.is_inside?'Na escola':'Sem entrada registada'}</strong></div>
+   </div>
+   <div class="divider"></div>
+   <div><h2 class="section-title">QR Code do aluno</h2><p class="hint">Este código é pessoal, permanece associado ao registo do aluno e só pode ser utilizado para registar a entrada na escola. Não permite registar a saída.</p>
+    <div class="actions"><button id="showStudentQr" ${s.active===false?'disabled':''}>Mostrar / imprimir QR Code</button><button class="secondary" id="editStudent">Editar dados</button></div>
+    ${s.active===false?'<p class="hint">Para consultar o QR Code, primeiro ative o registo do aluno.</p>':''}
+   </div>
+   <div class="actions"><button class="${s.active===false?'':'danger'}" id="toggleStudent">${s.active===false?'Reativar aluno':'Desativar aluno'}</button></div>
+  </section>
+ </section>`;
+ document.querySelector('#backStudents')!.addEventListener('click',renderStudents);
+ document.querySelector('#showStudentQr')?.addEventListener('click',()=>showQr(s.id));
+ document.querySelector('#editStudent')!.addEventListener('click',()=>studentForm(s));
+ document.querySelector('#toggleStudent')!.addEventListener('click',async()=>{const next=s.active===false;const action=next?'reativar':'desativar';if(!confirm('Pretende '+action+' este aluno?'))return;try{await api('/v1/students/'+s.id,'PATCH',{active:next});await loadStudents();viewStudent(s.id)}catch(err){alert((err as Error).message)}});
 }
 async function showQr(id:string){
  try{

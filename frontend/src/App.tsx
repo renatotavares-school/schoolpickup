@@ -158,15 +158,15 @@ function PublicCallsDisplay(){
   return <main className="public-calls-page">
     <header className="public-calls-header">
       <div className="public-calls-brand"><div className="public-calls-mark"><GraduationCap size={30}/></div><div><span>COLÉGIO DO SARDÃO</span><h1>Chamadas de alunos</h1></div></div>
+      <aside className="public-wait-average" aria-label="Tempo médio de espera por ano de escolaridade">
+        <div className="public-wait-average-heading">Tempo médio de espera · Hoje</div>
+        {waitAverages.length===0?<span className="public-wait-average-empty">Sem chegadas registadas hoje</span>:<div className="public-wait-average-items">{waitAverages.map(item=><div className="public-wait-average-item" key={item.school_year}><span>{formatYear(item.school_year)}</span><strong>{formatWait(item.average_seconds)}</strong></div>)}</div>}
+      </aside>
       <div className="public-calls-live"><span className="public-live-dot"/><span>Atualização automática</span></div>
     </header>
     <section className="public-calls-content">
       <div className="public-calls-summary-bar">
         <div className="public-calls-count">{calls.length===0?'':calls.length===1?'1 aluno chamado':calls.length+' alunos chamados'}</div>
-        <aside className="public-wait-average" aria-label="Tempo médio de espera por ano de escolaridade">
-          <div className="public-wait-average-heading">Tempo médio de espera · Hoje</div>
-          {waitAverages.length===0?<span className="public-wait-average-empty">Sem chegadas registadas hoje</span>:<div className="public-wait-average-items">{waitAverages.map(item=><div className="public-wait-average-item" key={item.school_year}><span>{formatYear(item.school_year)}</span><strong>{formatWait(item.average_seconds)}</strong></div>)}</div>}
-        </aside>
       </div>
       {error?<div className="public-calls-empty"><strong>Não foi possível atualizar o ecrã.</strong><span>{error}</span></div>:loading?<div className="public-calls-empty"><span className="public-calls-loader"/>A carregar chamadas…</div>:<div className="public-calls-columns">
         <section className="public-calls-column waiting"><header><h2>Em espera</h2><span>{waitingCalls.length}</span></header>{renderCalls(waitingCalls,'Não existem alunos em espera.')}</section>

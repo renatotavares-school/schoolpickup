@@ -356,19 +356,19 @@ app.post('/v1/temporary-authorizations',auth,role('guardian'),async c=>{
  if(!fullName||!phone||!cc||!/^\d{4}-\d{2}-\d{2}$/.test(authorizedDate)||!studentIds.length)return json(c,{error:'Nome, telemóvel, Cartão de Cidadão, data e pelo menos um aluno são obrigatórios.'},400);
  const dateCheck=await sql.query("SELECT $1::date >= (now() AT TIME ZONE 'Europe/Lisbon')::date AS valid",[authorizedDate]);
  if(!dateCheck[0]?.valid)return json(c,{error:'A data de autorização não pode ser anterior a hoje.'},400);
- const guardian=await sql.query(\`SELECT g.id FROM school_pickup.guardians g JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id JOIN school_pickup.students s ON s.id=sg.student_id WHERE g.user_id=$1 AND g.school_id=$2 AND g.active=true AND s.active=true AND s.id=ANY($3::uuid[]) GROUP BY g.id HAVING count(DISTINCT s.id)=$4 LIMIT 1\`,[cl.sub,cl.school,studentIds,studentIds.length]);
+ const guardian=await sql.query(`SELECT g.id FROM school_pickup.guardians g JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id JOIN school_pickup.students s ON s.id=sg.student_id WHERE g.user_id=$1 AND g.school_id=$2 AND g.active=true AND s.active=true AND s.id=ANY($3::uuid[]) GROUP BY g.id HAVING count(DISTINCT s.id)=$4 LIMIT 1`,[cl.sub,cl.school,studentIds,studentIds.length]);
  if(!guardian.length)return json(c,{error:'Um ou mais alunos não estão associados à tua conta como Encarregado de Educação.'},403);
  if(!c.env.QR_TOKEN_SECRET||c.env.QR_TOKEN_SECRET.length<32||!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'A geração de autorizações temporárias ainda não está configurada.'},503);
  const token=b64u(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await qrTokenHash(token),ccEncrypted=await encryptCC(cc,c.env.CC_LOOKUP_SECRET),ccHmac=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
- const created=await sql.query(\`INSERT INTO school_pickup.pickup_authorizations(school_id,student_id,created_by_guardian_id,third_party_name,third_party_cc_encrypted,third_party_cc_lookup_hmac,valid_on,token_hash,expires_at,phone) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,($7::date + interval '1 day') AT TIME ZONE 'Europe/Lisbon',$9) RETURNING id,valid_on\`,[cl.school,studentIds[0],guardian[0].id,fullName,ccEncrypted,ccHmac,authorizedDate,tokenHash,phone]);
- await sql.query(\`INSERT INTO school_pickup.pickup_authorization_students(authorization_id,student_id) SELECT $1,unnest($2::uuid[])\`,[created[0].id,studentIds]);
+ const created=await sql.query(`INSERT INTO school_pickup.pickup_authorizations(school_id,student_id,created_by_guardian_id,third_party_name,third_party_cc_encrypted,third_party_cc_lookup_hmac,valid_on,token_hash,expires_at,phone) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,($7::date + interval '1 day') AT TIME ZONE 'Europe/Lisbon',$9) RETURNING id,valid_on`,[cl.school,studentIds[0],guardian[0].id,fullName,ccEncrypted,ccHmac,authorizedDate,tokenHash,phone]);
+ await sql.query(`INSERT INTO school_pickup.pickup_authorization_students(authorization_id,student_id) SELECT $1,unnest($2::uuid[])`,[created[0].id,studentIds]);
  await audit(sql,cl.school,cl.sub,'temporary_pickup_authorization.created','pickup_authorization',created[0].id,{studentCount:studentIds.length,authorizedDate});
  return json(c,{authorization:{id:created[0].id,authorizedDate:created[0].valid_on},url:c.env.APP_ORIGIN.replace(/\/$/,'')+'/autorizacao-temporaria/'+token},201);
 });
 app.get('/v1/temporary-authorizations/public/:token',async c=>{
  const token=String(c.req.param('token')||'');if(token.length<30)return json(c,{error:'Link de autorização inválido.'},400);
  const sql=db(c.env),hash=await qrTokenHash(token);
- const rows=await sql.query(\`SELECT a.id,a.third_party_name AS full_name,a.valid_on,a.revoked_at,a.used_at,a.expires_at,s.id AS student_id,s.full_name AS student_name,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND s.active=true ORDER BY s.full_name\`,[hash]);
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.valid_on,a.revoked_at,a.used_at,a.expires_at,s.id AS student_id,s.full_name AS student_name,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND s.active=true ORDER BY s.full_name`,[hash]);
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Esta autorização não existe ou foi revogada.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
@@ -379,7 +379,7 @@ app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
  const cl=c.get('claims'),body=await c.req.json<any>(),payload=String(body.qrPayload??'').trim(),sql=db(c.env);
  if(!payload.startsWith('TP1.')||payload.length<35)return json(c,{error:'QR Code de autorização temporária inválido.'},400);
  const hash=await qrTokenHash(payload.slice(4));
- const rows=await sql.query(\`SELECT a.id,a.third_party_name AS full_name,a.third_party_cc_encrypted AS cc_encrypted,a.valid_on,a.revoked_at,a.used_at,s.id AS student_id,s.full_name AS student_name,s.student_number,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND a.school_id=$2 AND s.active=true ORDER BY s.full_name\`,[hash,cl.school]);
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.third_party_cc_encrypted AS cc_encrypted,a.valid_on,a.revoked_at,a.used_at,s.id AS student_id,s.full_name AS student_name,s.student_number,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND a.school_id=$2 AND s.active=true ORDER BY s.full_name`,[hash,cl.school]);
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Autorização temporária inválida, revogada ou pertencente a outro estabelecimento.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
@@ -388,14 +388,14 @@ app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
  const presence=await sql.query('SELECT student_id FROM school_pickup.student_presence WHERE school_id=$1 AND student_id=ANY($2::uuid[]) AND is_inside=true',[cl.school,studentIds]);
  const presentIds=new Set(presence.map((r:any)=>r.student_id)),missing=rows.filter((r:any)=>!presentIds.has(r.student_id));
  if(missing.length)return json(c,{error:'Não é possível chamar todos os alunos desta autorização. Ainda não estão registados na escola: '+missing.map((r:any)=>r.student_name).join(', ')+'.'},409);
- const existing=await sql.query(\`SELECT s.full_name FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id WHERE pr.school_id=$1 AND pr.student_id=ANY($2::uuid[]) AND pr.status IN ('pending','announced','at_gate')\`,[cl.school,studentIds]);
+ const existing=await sql.query(`SELECT s.full_name FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id WHERE pr.school_id=$1 AND pr.student_id=ANY($2::uuid[]) AND pr.status IN ('pending','announced','at_gate')`,[cl.school,studentIds]);
  if(existing.length)return json(c,{error:'Já existe uma chamada ativa para: '+existing.map((r:any)=>r.full_name).join(', ')+'.'},409);
  const claimed=await sql.query('UPDATE school_pickup.pickup_authorizations SET used_at=now() WHERE id=$1 AND used_at IS NULL AND revoked_at IS NULL RETURNING id',[rows[0].id]);
  if(!claimed.length)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const calls=[];
  for(const studentId of studentIds){
   const student=rows.find((r:any)=>r.student_id===studentId);
-  const created=await sql.query(\`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source,status,pickup_authorization_id,pickup_person_name,pickup_person_cc_encrypted,pickup_person_role,announced_count,last_announced_at) VALUES($1,$2,$3,'third_party_qr','announced',$4,$5,$6,'authorized',1,now()) RETURNING id\`,[cl.school,studentId,cl.sub,rows[0].id,rows[0].full_name,rows[0].cc_encrypted]);
+  const created=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source,status,pickup_authorization_id,pickup_person_name,pickup_person_cc_encrypted,pickup_person_role,announced_count,last_announced_at) VALUES($1,$2,$3,'third_party_qr','announced',$4,$5,$6,'authorized',1,now()) RETURNING id`,[cl.school,studentId,cl.sub,rows[0].id,rows[0].full_name,rows[0].cc_encrypted]);
   await audit(sql,cl.school,cl.sub,'pickup.announced_by_temporary_qr','pickup_request',created[0].id,{authorizationId:rows[0].id,studentId});
   calls.push({id:created[0].id,student:{id:studentId,full_name:student.student_name,student_number:student.student_number,school_year:student.school_year,class_name:student.class_name}});
  }

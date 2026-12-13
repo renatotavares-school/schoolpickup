@@ -8,7 +8,8 @@ O repositório contém o scaffold inicial do backend Cloudflare Workers + Neon. 
 2. Rodar a password anteriormente exposta. Não usar a role `neondb_owner` como credencial runtime.
 3. A migração `migrations/0001_initial.sql` já está aplicada na branch `production`. Na branch Neon `feature-student-entry-qr`, executar `migrations/0002_student_qr.sql` usando a role de migração. Não aplicar a migração 0002 em produção antes de validar a funcionalidade.
 4. Criar uma role runtime dedicada, por exemplo `school_pickup_app`, com apenas `CONNECT`, `USAGE` no schema e permissões CRUD necessárias nas tabelas/sequences. Rever `ALTER DEFAULT PRIVILEGES` para o owner que cria futuras tabelas.
-5. Guardar a connection string runtime como secret `DATABASE_URL` no Cloudflare. Nunca a enviar por chat nem a guardar no Git.\n6. Criar um secret `QR_TOKEN_SECRET` aleatório e independente, com pelo menos 32 caracteres, para cifrar os tokens QR em repouso. Nunca o guardar no Git.
+5. Guardar a connection string runtime como secret `DATABASE_URL` no Cloudflare. Nunca a enviar por chat nem a guardar no Git.
+6. Criar um secret `QR_TOKEN_SECRET` aleatório e independente, com pelo menos 32 caracteres, para cifrar os tokens QR em repouso. Nunca o guardar no Git.
 
 ## 2. Cloudflare Worker
 Requer Node.js 20+ (preferencialmente 22 LTS).
@@ -18,6 +19,7 @@ Requer Node.js 20+ (preferencialmente 22 LTS).
     npx wrangler secret put DATABASE_URL
     npx wrangler secret put JWT_SECRET
     npx wrangler secret put BOOTSTRAP_SECRET
+    npx wrangler secret put QR_TOKEN_SECRET
     npm run typecheck
     npm run deploy
 
@@ -48,6 +50,7 @@ No Cloudflare Dashboard > Workers & Pages, ligar o repositório privado `renatot
 - Database: `schoolpickup`
 - Owner role: `school_pickup_owner`
 - Runtime role: `school_pickup_app` (acesso read/write limitado ao schema `school_pickup`)
-- Migração `migrations/0001_initial.sql`: aplicada e verificada em produção; 13 tabelas e 1 view no schema `school_pickup`.\n- Migração `migrations/0002_student_qr.sql`: aplicada e verificada apenas na branch Neon `feature-student-entry-qr`.
+- Migração `migrations/0001_initial.sql`: aplicada e verificada em produção; 13 tabelas e 1 view no schema `school_pickup`.
+- Migração `migrations/0002_student_qr.sql`: aplicada e verificada apenas na branch Neon `feature-student-entry-qr`.
 
 A password da role runtime foi gerada no Neon. Não a copiar para este ficheiro nem para o Git. Obter a connection string da role `school_pickup_app` no Neon Console e guardá-la no Cloudflare como secret `DATABASE_URL`. O projeto antigo `SchoolApp` em Ohio não foi alterado.

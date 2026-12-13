@@ -401,7 +401,30 @@ app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
   WHERE a.school_id=$1 AND g.user_id=$2 AND g.active=true
   GROUP BY a.id ORDER BY a.valid_on DESC,a.created_at DESC`,[cl.school,cl.sub]);
  const today=await sql.query("SELECT (now() AT TIME ZONE 'Europe/Lisbon')::date::text AS today");
- return json(c,{authorizations:await Promise.all(rows.map(async(r:any)=>({...r, url:r.token_encrypted?c.env.APP_ORIGIN.replace(/\/$/,'')+'/autorizacao-temporaria/'+(await decryptQrToken(unb64u(r.token_encrypted),c.env.QR_TOKEN_SECRET)):null, status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'})))});
+ const origin=String(c.env.APP_ORIGIN||'').replace(/\/$/,'');
+ if(!origin)return json(c,{error:'A origem pública da aplicação não está configurada.'},503);
+ const authorizations=await Promise.all(rows.map(async(r:any)=>{
+  const validOn=String(r.valid_on).slice(0,10),notExpired=validOn>=today[0].today;
+  let encrypted=r.token_encrypted;
+  // Registos criados antes da gravação cifrada do token não permitem reconstruir o URL original.
+  // Para autorizações ainda válidas e não utilizadas/revogadas, emitir um novo token e guardar a versão cifrada.
+  if(!encrypted&&notExpired&&!r.used_at&&!r.revoked_at){
+   const token=b64u(crypto.getRandomValues(new Uint8Array(32)));
+   encrypted=b64u(await encryptQrToken(token,c.env.QR_TOKEN_SECRET));
+   const hash=await qrTokenHash(token);
+   const updated=await sql.query(`UPDATE school_pickup.pickup_authorizations SET token_hash=$1,token_encrypted=$2
+    WHERE id=$3 AND school_id=$4 AND token_encrypted IS NULL AND used_at IS NULL AND revoked_at IS NULL
+    AND valid_on >= (now() AT TIME ZONE 'Europe/Lisbon')::date RETURNING id`,[hash,encrypted,r.id,cl.school]);
+   if(updated.length)r.__newToken=token;
+   else encrypted=null;
+  }
+  let token=typeof r.__newToken==='string'?r.__newToken:null;
+  if(!token&&encrypted){
+   try{token=await decryptQrToken(unb64u(encrypted),c.env.QR_TOKEN_SECRET)||null;}catch{token=null;}
+  }
+  return {...r,token_encrypted:undefined,url:token?origin+'/autorizacao-temporaria/'+token:null,status:r.revoked_at?'revogada':r.used_at?'utilizada':!notExpired?'expirada':'válida'};
+ }));
+ return json(c,{authorizations});
 });
 app.patch('/v1/guardian/temporary-authorizations/:id',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),id=c.req.param('id'),sql=db(c.env);

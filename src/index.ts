@@ -108,7 +108,7 @@ app.post('/v1/auth/register-guardian',async c=>{
     await audit(sql,schoolId,user.id,'guardian.self_registered','app_user',user.id,{email,matchedGuardianRecords:guardianMatches.length,matchedAuthorizedRecords:authorizedMatches.length});
     const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
     const claims:Claims={sub:user.id,school:schoolId,role:'guardian',exp:Math.floor(Date.now()/1000)+ttl};
-    return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:user.id,name:user.full_name,role:user.role,schoolId}},201);
+    return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:user.id,name:user.full_name,role:user.role,schoolId,email:user.email,phone:user.phone}},201);
   }catch(e:any){
     if(e?.code==='23505')return json(c,{error:'Já existe uma conta com este email ou Cartão de Cidadão.'},409);
     throw e;
@@ -128,7 +128,7 @@ app.post('/v1/auth/login',async c=>{
   if(!rows.length||!await verifyPassword(password,rows[0].password_salt,rows[0].password_hash))return json(c,{error:'Credenciais inválidas.'},401);
   const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
   const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
-  return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id}});
+  return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id,email:rows[0].email,phone:rows[0].phone||''}});
 });
 app.get('/v1/me',auth,async c=>{const cl=c.get('claims'),sql=db(c.env);const rows=await sql.query('SELECT id,full_name,role,email,phone FROM school_pickup.app_users WHERE id=$1 AND active=true',[cl.sub]);return json(c,{user:{...cl,id:rows[0]?.id,name:rows[0]?.full_name||'Utilizador',email:rows[0]?.email,phone:rows[0]?.phone||''}});});
 app.patch('/v1/me',auth,async c=>{

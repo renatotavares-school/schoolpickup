@@ -430,3 +430,13 @@
 .temporary-auth-link input{flex:1 1 260px;min-width:0;width:100%}
 .temporary-auth-link button{white-space:nowrap;flex:0 0 auto}
 @media(max-width:650px){.temporary-auth-link{align-items:stretch}.temporary-auth-link input{flex-basis:100%}.temporary-auth-link button{flex:1 1 auto;justify-content:center}}
+
+/* Guardian mobile header layout: keep heading readable and actions below it. */
+@media(max-width:650px){
+ .guardian-topbar{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;column-gap:12px;row-gap:12px}
+ .guardian-topbar>div:first-of-type{flex:1 1 calc(100% - 56px);width:calc(100% - 56px);min-width:0}
+ .guardian-topbar .top-actions{flex:1 1 100%;width:100%;min-width:0;margin-left:54px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px}
+ .guardian-topbar .top-actions>*{max-width:100%}
+ .guardian-topbar .guardian-notification-button,.guardian-topbar .profile-settings-button{min-height:40px}
+ .guardian-subtitle{max-width:none;width:100%;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.45}
+}

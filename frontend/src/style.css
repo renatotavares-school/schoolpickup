@@ -37,3 +37,72 @@
  .quick-student-actions button{flex-basis:100%}
  .gate-actions{min-width:210px}
 }
+
+
+/* Guardian dashboard: card-first, touch-friendly family experience */
+.guardian-content{max-width:1120px}
+.guardian-topbar{min-height:126px;height:auto}
+.guardian-topbar h1{font-size:27px}
+.guardian-subtitle{margin:7px 0 0;color:#7e91a4;font-size:13px}
+.guardian-section{background:transparent}
+.guardian-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:2px 0 18px}
+.guardian-section-heading .eyebrow{margin:0 0 6px}
+.guardian-section-heading h2{font:800 21px Manrope;color:#173b5b;margin:0}
+.guardian-section-heading p:not(.eyebrow){font-size:12px;color:#8192a3;margin:6px 0 0}
+.guardian-refresh{min-height:42px}
+.guardian-student-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.guardian-student-card{background:#fff;border:1px solid #e3ebf2;border-radius:16px;padding:20px;box-shadow:0 5px 18px #18344d08;min-width:0}
+.guardian-student-top{display:flex;align-items:center;gap:13px;min-width:0}
+.guardian-student-icon{width:48px;height:48px;flex:0 0 48px;border-radius:14px;background:#eaf3fc;color:#17649b;display:grid;place-items:center}
+.guardian-student-identity{min-width:0}
+.guardian-student-identity h3{font:700 17px Manrope;color:#183a57;margin:0;overflow-wrap:anywhere}
+.guardian-student-identity p{font-size:11px;color:#8293a4;margin:4px 0 0}
+.guardian-student-meta{display:flex;gap:10px;margin:18px 0}
+.guardian-student-meta>span{display:flex;align-items:center;gap:7px;background:#f5f8fb;border:1px solid #edf1f5;border-radius:9px;padding:8px 11px;min-width:0}
+.guardian-student-meta small{font-size:10px;color:#8293a4}
+.guardian-student-meta strong{font-size:12px;color:#35536c}
+.guardian-pickup-button{width:100%;min-height:54px;border-radius:11px;font-size:14px;letter-spacing:.05px}
+.guardian-pickup-button svg{flex:0 0 auto}
+.guardian-pickup-button:disabled{opacity:.6}
+.guardian-help{display:flex;align-items:flex-start;gap:10px;background:#edf5fc;border:1px solid #dceaf6;color:#4f6e88;border-radius:12px;padding:13px 15px;margin-top:18px}
+.guardian-help svg{flex:0 0 auto;margin-top:1px}
+.guardian-help p{font-size:11px;line-height:1.55;margin:0}
+.guardian-loading,.guardian-empty{background:#fff;border:1px dashed #dce5ed;border-radius:14px;padding:35px 20px;text-align:center;color:#8192a3}
+.guardian-empty svg{color:#7d9bb4;margin-bottom:8px}
+.guardian-empty h3{font:700 15px Manrope;color:#294a65;margin:0 0 6px}
+.guardian-empty p{max-width:390px;margin:0 auto;font-size:12px;line-height:1.55}
+.loading-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#17649b;margin-right:8px}
+.guardian-mobile-footer{display:none}
+@media(max-width:650px){
+ .guardian-app .sidebar{position:static;width:auto;height:auto;min-height:62px;padding:10px 15px;flex-direction:row;align-items:center}
+ .guardian-sidebar .sidebar-brand{padding:0;flex:1}
+ .guardian-sidebar .sidebar-brand span,.guardian-sidebar .nav-label,.guardian-sidebar .nav-item,.guardian-sidebar .sidebar-bottom{display:none}
+ .guardian-main{margin:0;padding-bottom:78px}
+ .guardian-topbar{padding:20px 17px 18px;min-height:0;align-items:flex-start}
+ .guardian-topbar h1{font-size:23px}
+ .guardian-subtitle{font-size:12px;line-height:1.45;max-width:290px}
+ .guardian-content{padding:18px 13px 24px}
+ .guardian-section-heading{align-items:center;margin-bottom:14px}
+ .guardian-section-heading h2{font-size:19px}
+ .guardian-section-heading p:not(.eyebrow){font-size:11px;line-height:1.4}
+ .guardian-refresh{width:42px;height:42px;padding:0;flex:0 0 42px}
+ .guardian-refresh span{display:none}
+ .guardian-student-grid{grid-template-columns:1fr;gap:12px}
+ .guardian-student-card{padding:17px;border-radius:14px;box-shadow:0 3px 12px #18344d08}
+ .guardian-student-icon{width:44px;height:44px;flex-basis:44px}
+ .guardian-student-identity h3{font-size:16px}
+ .guardian-student-meta{margin:14px 0}
+ .guardian-pickup-button{min-height:56px;font-size:14px}
+ .guardian-help{padding:11px 12px;margin-top:14px}
+ .guardian-help p{font-size:10px}
+ .guardian-mobile-footer{position:fixed;display:flex;align-items:center;gap:10px;left:0;right:0;bottom:0;z-index:4;padding:10px 15px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e4ebf2;box-shadow:0 -4px 18px #18344d0b}
+ .guardian-mobile-footer>div:nth-child(2){min-width:0;flex:1}
+ .guardian-mobile-footer strong,.guardian-mobile-footer span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .guardian-mobile-footer strong{font-size:11px;color:#29445c}
+ .guardian-mobile-footer span{font-size:10px;color:#8495a6;margin-top:2px}
+ .guardian-mobile-footer .icon-button{width:42px;height:42px;color:#47627a}
+}
+@media(min-width:651px) and (max-width:900px){
+ .guardian-student-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .guardian-content{padding:24px 20px 35px}
+}

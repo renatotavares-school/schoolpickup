@@ -7,6 +7,7 @@ type User = { id: string; name: string; role: string; schoolId: string; email?: 
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
 type GateUser = { id: string; full_name: string; email: string; phone?: string; active: boolean; created_at: string };
+type Contact = { id:string; full_name:string; phone?:string|null; roles:string; students:string|null };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -371,6 +372,8 @@ function App() {
   const [gateUserForm, setGateUserForm] = useState({ fullName: '', email: '', phone: '', password: '' });
   const [gateUserBusy, setGateUserBusy] = useState(false);
   const [editingGateUser, setEditingGateUser] = useState<GateUser|null>(null);
+  const [contacts,setContacts]=useState<Contact[]>([]);
+  const [editingContact,setEditingContact]=useState<Contact|null>(null);
 
   const logout = useCallback(() => {
     sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
@@ -410,6 +413,18 @@ function App() {
   }, []);
   useEffect(() => { if (token && user?.role === 'admin') void loadGateUsers(token); }, [token, user, loadGateUsers]);
 
+
+  const loadContacts = useCallback(async(activeToken:string)=>{
+    try{const data=await request<{contacts:Contact[]}>('/v1/contacts',activeToken);setContacts(data.contacts||[]);}
+    catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar os contactos.'});}
+  },[]);
+  useEffect(()=>{if(token&&user?.role==='admin')void loadContacts(token);},[token,user,loadContacts]);
+  async function saveContactPhone(e:FormEvent){
+    e.preventDefault();if(!token||!editingContact)return;
+    try{await request('/v1/contacts/'+editingContact.id,token,{method:'PATCH',body:JSON.stringify({phone:editingContact.phone||''})});
+      setNotice({kind:'success',text:'Telemóvel de '+editingContact.full_name+' atualizado.'});setEditingContact(null);await loadContacts(token);
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível atualizar o contacto.'});}
+  }
 
   const filteredCount = students.length;
   const insideCount = useMemo(() => students.filter(s => s.is_inside).length, [students]);
@@ -646,10 +661,17 @@ function App() {
             {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{gateUser.phone||'—'}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
         </section>}
+        {user.role==='admin'&&<section className="panel gate-users-panel">
+          <div className="panel-heading"><div><h2>Encarregados e pessoas autorizadas</h2><p>Contactos identificados pelo Cartão de Cidadão, agregados entre os vários alunos associados.</p></div><span className="school-pill">{contacts.length} pessoas</span></div>
+          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Alunos associados</th><th>Telemóvel</th><th>Ação</th></tr></thead><tbody>
+            {contacts.length?contacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{contact.phone||'—'}</td><td><button className="secondary small-action" onClick={()=>setEditingContact(contact)}>Editar telemóvel</button></td></tr>):<tr><td colSpan={5} className="empty">Ainda não existem contactos importados com Cartão de Cidadão.</td></tr>}
+          </tbody></table></div>
+        </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>
     </main>
 
+    {editingContact&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingContact(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">CONTACTO</p><h2>Editar pessoa</h2></div><button className="icon-button" onClick={()=>setEditingContact(null)}><X size={19}/></button></div><form onSubmit={saveContactPhone} className="student-form"><label>Nome<input value={editingContact.full_name} disabled/></label><label>Perfil<input value={editingContact.roles} disabled/></label><label>Alunos associados<input value={editingContact.students||'—'} disabled/></label><label>Telemóvel<input type="tel" value={editingContact.phone||''} onChange={e=>setEditingContact({...editingContact,phone:e.target.value})} placeholder="+351 9xx xxx xxx" required/></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditingContact(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {showGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowGateUser(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO ACESSO</p><h2>Criar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setShowGateUser(false)}><X size={19}/></button></div><form onSubmit={createGateUser} className="student-form">
       <label>Nome completo<input value={gateUserForm.fullName} onChange={e=>setGateUserForm({...gateUserForm,fullName:e.target.value})} required /></label>
       <label>Email<input type="email" autoComplete="off" value={gateUserForm.email} onChange={e=>setGateUserForm({...gateUserForm,email:e.target.value})} required /></label>

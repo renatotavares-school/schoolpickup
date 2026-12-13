@@ -18,6 +18,16 @@ const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 const enc = new TextEncoder();
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
+const qrTokenEncryptionKey = async (secret:string) => crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode(secret)),{name:'AES-GCM'},false,['encrypt','decrypt']);
+const encryptQrToken = async (token:string,secret:string) => {
+ const iv=crypto.getRandomValues(new Uint8Array(12)),key=await qrTokenEncryptionKey(secret);
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(token));
+ const combined=new Uint8Array(iv.length+encrypted.byteLength);combined.set(iv);combined.set(new Uint8Array(encrypted),iv.length);return b64u(combined);
+};
+const decryptQrToken = async (value:string,secret:string) => {
+ const bytes=unb64u(value),iv=bytes.slice(0,12),ciphertext=bytes.slice(12),key=await qrTokenEncryptionKey(secret);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ciphertext));
+};
 const json = (c:any, body:any, status=200) => c.json(body,status);
 const db = (env:Env) => neon(env.DATABASE_URL);
 const hashPassword = async (password:string, salt?:Uint8Array) => {
@@ -392,7 +402,7 @@ app.patch('/v1/guardian/authorized-people/:id',auth,role('guardian'),async c=>{
 });
 app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),sql=db(c.env);
- const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.phone,a.valid_on,a.used_at,a.revoked_at,a.created_at,
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.phone,a.valid_on,a.used_at,a.revoked_at,a.created_at,a.token_encrypted,
   json_agg(json_build_object('id',s.id,'full_name',s.full_name,'school_year',s.school_year,'class_name',s.class_name) ORDER BY s.full_name) AS students
   FROM school_pickup.pickup_authorizations a
   JOIN school_pickup.guardians g ON g.id=a.created_by_guardian_id
@@ -401,7 +411,7 @@ app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
   WHERE a.school_id=$1 AND g.user_id=$2 AND g.active=true
   GROUP BY a.id ORDER BY a.valid_on DESC,a.created_at DESC`,[cl.school,cl.sub]);
  const today=await sql.query("SELECT (now() AT TIME ZONE 'Europe/Lisbon')::date::text AS today");
- return json(c,{authorizations:rows.map((r:any)=>({...r,status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'}))});
+ return json(c,{authorizations:await Promise.all(rows.map(async(r:any)=>({...r, url:r.token_encrypted?c.env.APP_ORIGIN.replace(/\\/$/,'')+'/autorizacao-temporaria/'+await decryptQrToken(r.token_encrypted,c.env.QR_TOKEN_SECRET):null, status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'})))});
 });
 app.patch('/v1/guardian/temporary-authorizations/:id',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),id=c.req.param('id'),sql=db(c.env);
@@ -423,7 +433,7 @@ app.post('/v1/temporary-authorizations',auth,role('guardian'),async c=>{
  if(!guardian.length||guardian[0].student_count!==studentIds.length)return json(c,{error:'Um ou mais alunos não estão associados à tua conta como Encarregado de Educação.'},403);
  if(!c.env.QR_TOKEN_SECRET||c.env.QR_TOKEN_SECRET.length<32||!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'A geração de autorizações temporárias ainda não está configurada.'},503);
  const token=b64u(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await qrTokenHash(token),ccEncrypted=await encryptCC(cc,c.env.CC_LOOKUP_SECRET),ccHmac=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
- const created=await sql.query(`INSERT INTO school_pickup.pickup_authorizations(school_id,student_id,created_by_guardian_id,third_party_name,third_party_cc_encrypted,third_party_cc_lookup_hmac,valid_on,token_hash,expires_at,phone) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,($7::date + interval '1 day') AT TIME ZONE 'Europe/Lisbon',$9) RETURNING id,valid_on`,[cl.school,studentIds[0],guardian[0].id,fullName,ccEncrypted,ccHmac,authorizedDate,tokenHash,phone]);
+ const created=await sql.query(`INSERT INTO school_pickup.pickup_authorizations(school_id,student_id,created_by_guardian_id,third_party_name,third_party_cc_encrypted,third_party_cc_lookup_hmac,valid_on,token_hash,token_encrypted,expires_at,phone) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,$9,($7::date + interval '1 day') AT TIME ZONE 'Europe/Lisbon',$10) RETURNING id,valid_on`,[cl.school,studentIds[0],guardian[0].id,fullName,ccEncrypted,ccHmac,authorizedDate,tokenHash,await encryptQrToken(token,c.env.QR_TOKEN_SECRET),phone]);
  await sql.query(`INSERT INTO school_pickup.pickup_authorization_students(authorization_id,student_id) SELECT $1,unnest($2::uuid[])`,[created[0].id,studentIds]);
  await audit(sql,cl.school,cl.sub,'temporary_pickup_authorization.created','pickup_authorization',created[0].id,{studentCount:studentIds.length,authorizedDate});
  return json(c,{authorization:{id:created[0].id,authorizedDate:created[0].valid_on},url:c.env.APP_ORIGIN.replace(/\/$/,'')+'/autorizacao-temporaria/'+token},201);

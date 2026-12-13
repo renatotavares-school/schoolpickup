@@ -496,7 +496,7 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
 });
 app.get('/v1/pickups',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
-  const rows=await sql.query(`SELECT pr.id,pr.status,pr.source,pr.requested_at,pr.announced_count,
+  const rows=await sql.query(`SELECT pr.id,pr.student_id,pr.status,pr.source,pr.requested_at,pr.announced_count,
       pr.pickup_person_name,pr.pickup_person_cc_encrypted,pr.pickup_person_role,
       s.student_number,s.full_name,s.school_year,s.class_name,
       u.full_name AS requester_name

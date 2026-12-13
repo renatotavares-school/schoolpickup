@@ -11,7 +11,7 @@ Backend inicial para a aplicação School Pickup. Este repositório contém apen
 ## Estado e segurança
 Este é um scaffold de desenvolvimento, não uma aplicação pronta para operar recolhas reais de menores. Não introduza dados reais de alunos até concluir a revisão de segurança e RGPD.
 
-Rode qualquer credencial Neon anteriormente exposta. Nunca inclua DATABASE_URL, JWT_SECRET ou BOOTSTRAP_SECRET no Git, frontend ou variáveis VITE_*.
+Rode qualquer credencial Neon anteriormente exposta. Nunca inclua DATABASE_URL, JWT_SECRET, BOOTSTRAP_SECRET ou QR_TOKEN_SECRET no Git, frontend ou variáveis VITE_*.
 
 ## Preparação
 1. Execute `migrations/0001_initial.sql` e depois `migrations/0002_student_qr.sql` no SQL Editor Neon com uma role de migração.
@@ -31,6 +31,7 @@ Para publicar:
     npx wrangler secret put DATABASE_URL
     npx wrangler secret put JWT_SECRET
     npx wrangler secret put BOOTSTRAP_SECRET
+    npx wrangler secret put QR_TOKEN_SECRET
     npm run deploy
 
 ## Endpoints implementados

@@ -32,7 +32,7 @@ No Cloudflare Dashboard > Workers & Pages, ligar o repositório privado `renatot
 ## 5. Limitações conhecidas — não usar em produção
 - O frontend ainda não foi criado.
 - Importação aceita JSON normalizado, não XLSX diretamente.
-- Fluxos QR de encarregado/terceiro ainda não têm endpoints implementados.
+- Fluxos QR de encarregado/terceiro ainda não têm endpoints implementados. O QR do aluno está implementado na API apenas para entrada.
 - Gestão de utilizadores, convites, recuperação/verificação de email e MFA não estão implementados.
 - Sem rate limiting e com JWT Bearer; rever estratégia de sessão/cookies.
 - Os campos de Cartão de Cidadão existem no schema, mas a API atual não implementa cifragem nem lookup HMAC. Não enviar nem armazenar esses dados até implementar cifragem com chave gerida.

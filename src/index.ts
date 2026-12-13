@@ -328,8 +328,28 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   if(cl.role==='guardian'){
     rows=await sql.query(`SELECT DISTINCT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
       EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr
-        WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate')) AS pickup_pending,
-       (SELECT pr.status FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate') ORDER BY pr.requested_at DESC LIMIT 1) AS pickup_status
+        WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate')
+          AND (
+            (pr.source='guardian_app' AND pr.requested_by_user_id=$2)
+            OR EXISTS(SELECT 1 FROM school_pickup.student_guardians selected_sg
+              JOIN school_pickup.guardians selected_g ON selected_g.id=selected_sg.guardian_id
+              WHERE selected_sg.student_id=s.id AND selected_g.user_id=$2 AND selected_g.active=true
+                AND selected_g.cc_encrypted=pr.pickup_person_cc_encrypted)
+            OR EXISTS(SELECT 1 FROM school_pickup.authorized_pickup_people selected_ap
+              WHERE selected_ap.student_id=s.id AND selected_ap.user_id=$2 AND selected_ap.active=true
+                AND selected_ap.cc_encrypted=pr.pickup_person_cc_encrypted)
+          )) AS pickup_pending,
+       (SELECT pr.status FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced','at_gate')
+          AND (
+            (pr.source='guardian_app' AND pr.requested_by_user_id=$2)
+            OR EXISTS(SELECT 1 FROM school_pickup.student_guardians selected_sg
+              JOIN school_pickup.guardians selected_g ON selected_g.id=selected_sg.guardian_id
+              WHERE selected_sg.student_id=s.id AND selected_g.user_id=$2 AND selected_g.active=true
+                AND selected_g.cc_encrypted=pr.pickup_person_cc_encrypted)
+            OR EXISTS(SELECT 1 FROM school_pickup.authorized_pickup_people selected_ap
+              WHERE selected_ap.student_id=s.id AND selected_ap.user_id=$2 AND selected_ap.active=true
+                AND selected_ap.cc_encrypted=pr.pickup_person_cc_encrypted)
+          ) ORDER BY pr.requested_at DESC LIMIT 1) AS pickup_status
       FROM school_pickup.students s
       LEFT JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
       LEFT JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2

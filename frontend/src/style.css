@@ -256,3 +256,11 @@
 .status.queue-status-pending{background:#eef1f4!important;color:#667085!important;border:1px solid #d8dee6!important}
 .status.queue-status-announced{background:#fff4d6!important;color:#946200!important;border:1px solid #f2d27b!important}
 .status.queue-status-at-gate{background:#e2f5ec!important;color:#08734d!important;border:1px solid #b9e2cd!important}
+
+
+/* Cores alinhadas com os estados da fila no ecrã público de chamadas */
+.public-call-card.called{border-color:#d8dee6;border-left-color:#d8dee6;background:#f4f5f7}
+.public-call-status.called{background:#eef1f4;color:#667085;border:1px solid #d8dee6}
+.public-call-card.called .public-call-student strong{color:#344054}
+.public-call-card.ready{border-color:#b9e2cd;border-left-color:#159568;background:#f5fbf7}
+.public-call-status.ready{background:#e2f5ec;color:#08734d;border:1px solid #b9e2cd}

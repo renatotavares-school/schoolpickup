@@ -208,3 +208,12 @@
     outline-offset: 3px;
   }
 }
+
+
+.pickup-person-confirm,.pickup-person-select{display:flex;flex-direction:column;gap:8px;margin:18px 0;padding:16px;border:1px solid #d9e0e8;border-radius:12px;background:#f7f9fb}
+.pickup-person-confirm>strong{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#667085}
+.pickup-person-confirm>span{font-size:18px;font-weight:700}
+.pickup-person-confirm>small{font-size:15px;font-weight:600}
+.pickup-person-confirm>p,.pickup-person-select>p{margin:4px 0 0;color:#667085;font-size:13px;line-height:1.45}
+.pickup-person-select label{font-weight:650}
+.pickup-person-select select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;background:white;color:inherit;font:inherit}

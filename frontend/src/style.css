@@ -335,3 +335,11 @@
  .modal-actions button{min-height:50px;font-size:13px}
  .pickup-person-confirm>span{font-size:20px}
 }
+
+/* Logoff sempre acessível no layout móvel da Portaria. */
+@media(max-width:650px){
+ .app-shell:has(.gate-panel) .sidebar-bottom .icon-button{display:inline-flex!important;align-items:center;justify-content:center;width:40px;height:40px;color:#fff;background:#1b496a;border:1px solid #42627c}
+ .app-shell:has(.gate-panel) .topbar .gate-logout-button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 11px;background:#fff;border:1px solid #dfe7ef;color:#496176;font-size:12px;font-weight:700;white-space:nowrap}
+ .app-shell:has(.gate-panel) .topbar .gate-logout-button span{display:inline}
+}
+@media(min-width:651px){.app-shell:has(.gate-panel) .topbar .gate-logout-button span{display:none}}

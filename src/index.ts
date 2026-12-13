@@ -89,7 +89,7 @@ app.get('/v1/public/calls',async c=>{
     FROM school_pickup.pickup_requests pr
     JOIN school_pickup.students s ON s.id=pr.student_id
     JOIN school_pickup.schools sc ON sc.id=pr.school_id
-    WHERE sc.active=true AND pr.status IN ('announced','at_gate')
+    WHERE sc.id='9fe4610b-bd6c-4749-aaff-0afa4f15a521' AND sc.active=true AND pr.status IN ('announced','at_gate')
       AND s.active=true
     ORDER BY CASE WHEN pr.status='at_gate' THEN 0 ELSE 1 END,pr.requested_at ASC
     LIMIT 50`);

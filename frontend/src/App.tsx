@@ -369,6 +369,8 @@ function App() {
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
   const [showInactive, setShowInactive] = useState(false);
+  const [adminStudentPage,setAdminStudentPage]=useState(1);
+  const [adminStudentsPerPage,setAdminStudentsPerPage]=useState(10);
   const [form, setForm] = useState({ studentNumber: '', name: '', year: '', className: '' });
   const fileRef = useRef<HTMLInputElement>(null);
   const [gateUsers, setGateUsers] = useState<GateUser[]>([]);
@@ -444,6 +446,10 @@ function App() {
   }
 
   const filteredCount = students.length;
+  const adminStudentPageCount=Math.max(1,Math.ceil(students.length/adminStudentsPerPage));
+  const visibleAdminStudents=students.slice((adminStudentPage-1)*adminStudentsPerPage,adminStudentPage*adminStudentsPerPage);
+  useEffect(()=>{setAdminStudentPage(1);},[query,year,className,showInactive,adminStudentsPerPage]);
+  useEffect(()=>{if(adminStudentPage>adminStudentPageCount)setAdminStudentPage(adminStudentPageCount);},[adminStudentPage,adminStudentPageCount]);
   const insideCount = useMemo(() => students.filter(s => s.is_inside).length, [students]);
 
   function handleLogin(newToken: string, newUser: User) {
@@ -666,11 +672,11 @@ function App() {
           <div className="table-wrap">
             <table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th><th>Presença</th><th>Ações</th></tr></thead><tbody>
               {loading ? <tr><td colSpan={6} className="empty">A carregar alunos…</td></tr> :
-                students.length ? students.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}{s.active === false && <span className="inactive-label"> Inativo</span>}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button>{s.active === false ? <button className="icon-button" title="Reativar aluno" onClick={()=>void reactivateStudent(s)}><Check size={15}/></button> : <button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button>}{s.deletable && <button className="icon-button delete-action" title="Apagar aluno" onClick={()=>void deleteStudent(s)}><Trash2 size={15}/></button>}</div></td></tr>) :
+                students.length ? visibleAdminStudents.map(s=><tr key={s.id}><td className="number-cell">{s.student_number}</td><td className="student-name">{s.full_name}{s.active === false && <span className="inactive-label"> Inativo</span>}</td><td>{s.school_year}</td><td>{s.class_name}</td><td><span className={`status ${s.is_inside?'present':'absent'}`}>{s.is_inside?'Na escola':'Fora'}</span></td><td><div className="row-actions"><button className="icon-button" title="Editar aluno" onClick={()=>setEditing(s)}><Pencil size={15}/></button>{s.active === false ? <button className="icon-button" title="Reativar aluno" onClick={()=>void reactivateStudent(s)}><Check size={15}/></button> : <button className="icon-button" title="Desativar aluno" onClick={()=>void deactivateStudent(s)}><UserX size={15}/></button>}{s.deletable && <button className="icon-button delete-action" title="Apagar aluno" onClick={()=>void deleteStudent(s)}><Trash2 size={15}/></button>}</div></td></tr>) :
                 <tr><td colSpan={6} className="empty"><Users size={22}/><strong>Sem alunos registados</strong><span>Adiciona o primeiro aluno ou importa um ficheiro CSV.</span></td></tr>}
             </tbody></table>
           </div>
-          <div className="table-footer"><span>{students.length} registo(s)</span><span>Dados do Colégio do Sardão</span></div>
+          <div className="table-footer admin-student-pagination"><span>{students.length?((adminStudentPage-1)*adminStudentsPerPage+1):0}–{Math.min(adminStudentPage*adminStudentsPerPage,students.length)} de {students.length} alunos</span><div className="pagination-controls"><label>Mostrar <select value={adminStudentsPerPage} onChange={e=>setAdminStudentsPerPage(Number(e.target.value))}><option value={10}>10</option><option value={50}>50</option><option value={100}>100</option></select> linhas</label><button type="button" className="secondary small-action" disabled={adminStudentPage<=1} onClick={()=>setAdminStudentPage(p=>p-1)}>Anterior</button><span>Página {adminStudentPage} de {adminStudentPageCount}</span><button type="button" className="secondary small-action" disabled={adminStudentPage>=adminStudentPageCount} onClick={()=>setAdminStudentPage(p=>p+1)}>Seguinte</button></div></div>
         </section></>}
 
         {user.role === 'admin' && activeSection==='gate' && <section className="panel gate-users-panel">

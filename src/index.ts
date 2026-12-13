@@ -500,10 +500,20 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
       WHERE ap.student_id=$1 AND ap.user_id=$2 AND ap.active=true LIMIT 1`,[b.studentId,cl.sub]);
     if(!rel.length)return json(c,{error:'Não tem autorização para este aluno.'},403);
     pickupPerson=rel[0];
+  }else{
+    if(!b.personId||!['guardian','authorized'].includes(b.personType))return json(c,{error:'Seleciona o Encarregado ou autorizado responsável pela recolha.'},400);
+    const rel=b.personType==='guardian'
+      ?await sql.query(`SELECT g.full_name,g.cc_encrypted,'guardian'::text AS person_role FROM school_pickup.guardians g
+          JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
+          WHERE g.id=$1 AND sg.student_id=$2 AND g.school_id=$3 AND g.active=true`,[b.personId,b.studentId,cl.school])
+      :await sql.query(`SELECT full_name,cc_encrypted,'authorized'::text AS person_role FROM school_pickup.authorized_pickup_people
+          WHERE id=$1 AND student_id=$2 AND school_id=$3 AND active=true`,[b.personId,b.studentId,cl.school]);
+    if(!rel.length)return json(c,{error:'A pessoa selecionada não está autorizada a recolher este aluno.'},403);
+    pickupPerson=rel[0];
   }
   const inside=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[b.studentId]);
   if(!inside.length||!inside[0].is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
-  if(cl.role==='guardian'){
+  if(cl.role==='guardian'||cl.role==='gate'||cl.role==='admin'){
     const activeRequest=await sql.query(`SELECT id,status,requested_at FROM school_pickup.pickup_requests
       WHERE school_id=$1 AND student_id=$2 AND status IN ('pending','announced','at_gate')
       ORDER BY requested_at DESC LIMIT 1`,[cl.school,b.studentId]);
@@ -587,19 +597,8 @@ app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
     FROM school_pickup.pickup_requests WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate')`,[id,cl.school]);
   if(!requestRows.length)return json(c,{error:'Chamada não encontrada.'},404);
   const pickup=requestRows[0];
-  if(pickup.source==='gate'){
-    if(!b.personId||!['guardian','authorized'].includes(b.personType))return json(c,{error:'Seleciona a pessoa que está a recolher o aluno.'},400);
-    const personRows=b.personType==='guardian'
-      ?await sql.query(`SELECT g.full_name,g.cc_encrypted FROM school_pickup.guardians g
-          JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
-          WHERE g.id=$1 AND sg.student_id=$2 AND g.school_id=$3 AND g.active=true`,[b.personId,pickup.student_id,cl.school])
-      :await sql.query(`SELECT full_name,cc_encrypted FROM school_pickup.authorized_pickup_people
-          WHERE id=$1 AND student_id=$2 AND school_id=$3 AND active=true`,[b.personId,pickup.student_id,cl.school]);
-    if(!personRows.length)return json(c,{error:'A pessoa selecionada não está autorizada a recolher este aluno.'},403);
-    await sql.query(`UPDATE school_pickup.pickup_requests SET pickup_person_name=$2,pickup_person_cc_encrypted=$3,pickup_person_role=$4
-      WHERE id=$1`,[id,personRows[0].full_name,personRows[0].cc_encrypted,b.personType]);
-  }else if(!pickup.pickup_person_name){
-    return json(c,{error:'Não foi possível identificar quem fez o pedido. Contacta a secretaria antes de confirmar.'},409);
+  if(!pickup.pickup_person_name||!pickup.pickup_person_cc_encrypted){
+    return json(c,{error:'A pessoa responsável pela recolha não está identificada. Cancela este pedido e cria uma nova chamada selecionando o Encarregado/Autorizado.'},409);
   }
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()
     WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate') RETURNING id,student_id,pickup_person_name,pickup_person_role`,[id,cl.school]);

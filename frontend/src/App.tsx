@@ -48,7 +48,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
       <p className="muted">Gestão segura da recolha de alunos.</p>
       <form onSubmit={submit} className="login-form">
         {registerMode && <><label>Nome completo<input autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} required /></label><label>Número do Cartão de Cidadão<input autoComplete="off" value={cc} onChange={e=>setCc(e.target.value)} required /></label></>}
-        {registerMode && <label>Telemóvel<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+351 9xx xxx xxx" required /></label>}<label>Email ou telemóvel<input autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="nome@escola.pt ou +351 9xx xxx xxx" required /></label>
+        {registerMode && <label>Telemóvel<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+351 9xx xxx xxx" required /></label>}<label>{registerMode?'Email':'Email ou telemóvel'}<input type={registerMode?'email':'text'} autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder={registerMode?'nome@exemplo.pt':'nome@escola.pt ou +351 9xx xxx xxx'} required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
         {error && <div className="notice error"><CircleAlert size={16}/>{error}</div>}
         <button className="primary full" disabled={busy}>{busy ? 'A validar…' : registerMode ? 'Criar conta' : 'Iniciar sessão'}</button>
@@ -619,7 +619,7 @@ function App() {
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>Gestão de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>Gestão de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <div className="stats-grid">

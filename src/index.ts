@@ -632,13 +632,15 @@ app.get('/v1/students/:id/pickup-people',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env),studentId=c.req.param('id');
   const student=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
   if(!student.length)return json(c,{error:'Aluno não encontrado.'},404);
-  const rows=await sql.query(`SELECT g.id AS person_id,'guardian'::text AS person_type,g.full_name,g.cc_encrypted
-    FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
-    WHERE sg.student_id=$1 AND g.school_id=$2 AND g.active=true
-    UNION ALL
-    SELECT ap.id,'authorized'::text,ap.full_name,ap.cc_encrypted
-    FROM school_pickup.authorized_pickup_people ap
-    WHERE ap.student_id=$1 AND ap.school_id=$2 AND ap.active=true
+  const rows=await sql.query(`SELECT * FROM (
+      SELECT g.id AS person_id,'guardian'::text AS person_type,g.full_name,g.cc_encrypted
+      FROM school_pickup.student_guardians sg JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+      WHERE sg.student_id=$1 AND g.school_id=$2 AND g.active=true
+      UNION ALL
+      SELECT ap.id,'authorized'::text,ap.full_name,ap.cc_encrypted
+      FROM school_pickup.authorized_pickup_people ap
+      WHERE ap.student_id=$1 AND ap.school_id=$2 AND ap.active=true
+    ) AS pickup_people
     ORDER BY CASE WHEN person_type='guardian' THEN 0 ELSE 1 END, full_name ASC`,[studentId,cl.school]);
   const people=await Promise.all(rows.map(async(row:any)=>({id:row.person_id,type:row.person_type,full_name:row.full_name,cc:await decryptCC(row.cc_encrypted,c.env.CC_LOOKUP_SECRET)})));
   return json(c,{people});

@@ -408,7 +408,7 @@ const encryptCC = async (value:string,secret:string):Promise<Uint8Array|null> =>
 };
 const decryptCC = async (value:Uint8Array|string|null,secret:string):Promise<string|null> => {
   if(!value)return null;
-  const bytes=value instanceof Uint8Array?value:(typeof value==='string'&&value.startsWith('\\\\x')?Uint8Array.from((value.slice(2).match(/.{1,2}/g)||[]).map(part=>parseInt(part,16))):null);
+  const bytes=value instanceof Uint8Array?value:(typeof value==='string'&&value.startsWith('\\x')?Uint8Array.from((value.slice(2).match(/.{1,2}/g)||[]).map(part=>parseInt(part,16))):null);
   if(!bytes||bytes.length<29)return null;
   try {const key=await ccEncryptionKey(secret);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));return new TextDecoder().decode(plain);} catch {return null;}
 };

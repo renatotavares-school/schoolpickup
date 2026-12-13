@@ -457,7 +457,7 @@ app.get('/v1/temporary-authorizations/public/:token',async c=>{
  const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,TO_CHAR(a.valid_on,'YYYY-MM-DD') AS valid_on,a.revoked_at,a.used_at,a.expires_at,s.id AS student_id,s.full_name AS student_name,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND s.active=true AND (a.expires_at IS NULL OR a.expires_at>now()) ORDER BY s.full_name`,[hash]);
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Esta autorização não existe ou foi revogada.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
- const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
+ const authorizedDate=String(rows[0].valid_on),todayResult=await sql.query("SELECT TO_CHAR((now() AT TIME ZONE 'Europe/Lisbon')::date,'YYYY-MM-DD') AS today"),today=String(todayResult[0].today);
  if(authorizedDate<today)return json(c,{error:'Esta autorização já expirou.'},410);
  return json(c,{authorization:{fullName:rows[0].full_name,authorizedDate,students:rows.map((r:any)=>({id:r.student_id,full_name:r.student_name,school_year:r.school_year,class_name:r.class_name}))},qrPayload:'TP1.'+token});
 });
@@ -465,7 +465,7 @@ app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
  const cl=c.get('claims'),body=await c.req.json<any>(),payload=String(body.qrPayload??'').trim(),sql=db(c.env);
  if(!payload.startsWith('TP1.')||payload.length<35)return json(c,{error:'QR Code de autorização temporária inválido.'},400);
  const hash=await qrTokenHash(payload.slice(4));
- const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.third_party_cc_encrypted AS cc_encrypted,a.valid_on,a.revoked_at,a.used_at,s.id AS student_id,s.full_name AS student_name,s.student_number,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND a.school_id=$2 AND s.active=true AND (a.expires_at IS NULL OR a.expires_at>now()) ORDER BY s.full_name`,[hash,cl.school]);
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.third_party_cc_encrypted AS cc_encrypted,TO_CHAR(a.valid_on,'YYYY-MM-DD') AS valid_on,a.revoked_at,a.used_at,s.id AS student_id,s.full_name AS student_name,s.student_number,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND a.school_id=$2 AND s.active=true AND (a.expires_at IS NULL OR a.expires_at>now()) ORDER BY s.full_name`,[hash,cl.school]);
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Autorização temporária inválida, revogada ou pertencente a outro estabelecimento.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});

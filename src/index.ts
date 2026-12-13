@@ -145,6 +145,44 @@ app.patch('/v1/me',auth,async c=>{
   }catch(e:any){if(e?.code==='23505')return json(c,{error:'Este número de telemóvel já está associado a outra conta.'},409);throw e;}
 });
 
+app.get('/v1/contacts',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),sql=db(c.env);
+  const rows=await sql.query(`WITH contact_rows AS (
+    SELECT g.id::text AS ref_id,g.cc_lookup_hmac,g.full_name,g.phone,'Encarregado'::text AS person_role,s.student_number
+    FROM school_pickup.guardians g
+    LEFT JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
+    LEFT JOIN school_pickup.students s ON s.id=sg.student_id
+    WHERE g.school_id=$1 AND g.cc_lookup_hmac IS NOT NULL
+    UNION ALL
+    SELECT ap.id::text,ap.cc_lookup_hmac,ap.full_name,ap.phone,'Autorizado'::text,s.student_number
+    FROM school_pickup.authorized_pickup_people ap
+    LEFT JOIN school_pickup.students s ON s.id=ap.student_id
+    WHERE ap.school_id=$1 AND ap.cc_lookup_hmac IS NOT NULL
+  )
+  SELECT min(ref_id) AS id,max(full_name) AS full_name,max(phone) AS phone,
+    string_agg(DISTINCT person_role,', ' ORDER BY person_role) AS roles,
+    string_agg(DISTINCT student_number,', ' ORDER BY student_number) AS students
+  FROM contact_rows GROUP BY cc_lookup_hmac ORDER BY max(full_name)`,[cl.school]);
+  return json(c,{contacts:rows});
+});
+app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),id=c.req.param('id');
+  const phone=normalizePhone(String(b.phone??''));
+  if(!phone)return json(c,{error:'Indica um número de telemóvel válido.'},400);
+  const matches=await sql.query(`SELECT cc_lookup_hmac FROM school_pickup.guardians WHERE id=$1 AND school_id=$2
+    UNION ALL SELECT cc_lookup_hmac FROM school_pickup.authorized_pickup_people WHERE id=$1 AND school_id=$2 LIMIT 1`,[id,cl.school]);
+  if(!matches.length||!matches[0].cc_lookup_hmac)return json(c,{error:'Contacto não encontrado.'},404);
+  try{
+    await sql.query('UPDATE school_pickup.guardians SET phone=$3 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,matches[0].cc_lookup_hmac,phone]);
+    await sql.query('UPDATE school_pickup.authorized_pickup_people SET phone=$3 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,matches[0].cc_lookup_hmac,phone]);
+    await sql.query(`UPDATE school_pickup.app_users SET phone=$2 WHERE id IN (
+      SELECT user_id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$3 AND user_id IS NOT NULL
+      UNION SELECT user_id FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$3 AND user_id IS NOT NULL
+    )`,[cl.school,phone,matches[0].cc_lookup_hmac]);
+    await audit(sql,cl.school,cl.sub,'contact.phone_updated','person',null);
+    return json(c,{updated:true,phone});
+  }catch(e:any){if(e?.code==='23505')return json(c,{error:'Este número de telemóvel já está associado a outra conta.'},409);throw e;}
+});
 app.get('/v1/users',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query(`SELECT u.id,u.full_name,u.email,u.phone,u.active,u.created_at

@@ -502,14 +502,24 @@ app.get('/v1/pickups',auth,role('admin','gate'),async c=>{
   const rows=await sql.query(`SELECT pr.id,pr.student_id,pr.status,pr.source,pr.requested_at,pr.announced_count,
       pr.pickup_person_name,pr.pickup_person_cc_encrypted,pr.pickup_person_role,
       s.student_number,s.full_name,s.school_year,s.class_name,
-      u.full_name AS requester_name
+      COALESCE(pr.pickup_person_name,legacy_person.full_name,u.full_name) AS requester_name,
+      COALESCE(pr.pickup_person_cc_encrypted,legacy_person.cc_encrypted) AS resolved_person_cc
     FROM school_pickup.pickup_requests pr JOIN school_pickup.students s ON s.id=pr.student_id
     LEFT JOIN school_pickup.app_users u ON u.id=pr.requested_by_user_id
+    LEFT JOIN LATERAL (
+      SELECT g.full_name,g.cc_encrypted FROM school_pickup.student_guardians sg
+      JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+      WHERE sg.student_id=pr.student_id AND g.user_id=pr.requested_by_user_id AND g.active=true
+      UNION ALL
+      SELECT ap.full_name,ap.cc_encrypted FROM school_pickup.authorized_pickup_people ap
+      WHERE ap.student_id=pr.student_id AND ap.user_id=pr.requested_by_user_id AND ap.active=true
+      LIMIT 1
+    ) legacy_person ON pr.source='guardian_app'
     WHERE pr.school_id=$1 AND pr.status IN ('pending','announced','at_gate') ORDER BY pr.requested_at`,[cl.school]);
   const queue=await Promise.all(rows.map(async(row:any)=>({
     ...row,
-    pickup_person_name:row.pickup_person_name|| (row.source==='guardian_app'?row.requester_name:null),
-    pickup_person_cc:await decryptCC(row.pickup_person_cc_encrypted,c.env.CC_LOOKUP_SECRET),
+    pickup_person_name:row.requester_name||null,
+    pickup_person_cc:await decryptCC(row.resolved_person_cc,c.env.CC_LOOKUP_SECRET),
     pickup_person_cc_encrypted:undefined
   })));
   return json(c,{queue});

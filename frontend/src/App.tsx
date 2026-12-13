@@ -119,6 +119,10 @@ type GateQueueItem = { id: string; status: string; source: string; requested_at:
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
+  const [studentPage, setStudentPage] = useState(1);
+  const studentsPerPage = 10;
+  const studentPageCount = Math.max(1, Math.ceil(students.length / studentsPerPage));
+  const visibleStudents = students.slice((studentPage - 1) * studentsPerPage, studentPage * studentsPerPage);
   const [queue, setQueue] = useState<GateQueueItem[]>([]);
   const [insideCount, setInsideCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -156,7 +160,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     } finally { setLoading(false); }
   }, [token, query, logout]);
 
-  useEffect(() => { setLoading(true); void refresh(); }, [refresh]);
+  useEffect(() => { setLoading(true); setStudentPage(1); void refresh(); }, [refresh]);
   useEffect(() => {
     focusStudentSearch();
   }, [focusStudentSearch]);
@@ -314,8 +318,16 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
           <div className="panel-heading"><div><h2>Pesquisar aluno</h2><p>Regista a entrada ou solicita a chamada para recolha.</p></div></div>
           <div className="gate-search"><div className="search-box"><Search size={17}/><input ref={studentSearchRef} placeholder="Número ou nome do aluno…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key === 'Enter' && students.length === 1){e.preventDefault();setQuickStudent(students[0]);}}}/></div><button className="secondary" onClick={()=>{setQuery('');}} disabled={!query}><X size={15}/> Limpar</button><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
           <div className="table-wrap"><table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano / Turma</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
-            {students.length ? students.map(student=><tr key={student.id}><td className="number-cell">{student.student_number}</td><td className="student-name">{student.full_name}</td><td>{student.school_year} / {student.class_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside ? <button className="primary small-action" disabled={busyId===student.id} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button> : <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>) : <tr><td colSpan={5} className="empty">{loading?'A carregar…':'Não foram encontrados alunos.'}</td></tr>}
+            {visibleStudents.length ? visibleStudents.map(student=><tr key={student.id}><td className="number-cell">{student.student_number}</td><td className="student-name">{student.full_name}</td><td>{student.school_year} / {student.class_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside ? <button className="primary small-action" disabled={busyId===student.id} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button> : <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>) : <tr><td colSpan={5} className="empty">{loading?'A carregar…':'Não foram encontrados alunos.'}</td></tr>}
           </tbody></table></div>
+          {students.length > studentsPerPage && <div className="gate-pagination">
+            <span>A mostrar {(studentPage - 1) * studentsPerPage + 1}–{Math.min(studentPage * studentsPerPage, students.length)} de {students.length} alunos</span>
+            <div className="gate-pagination-controls">
+              <button className="secondary" disabled={studentPage===1} onClick={()=>setStudentPage(page=>Math.max(1,page-1))}>Anterior</button>
+              <strong>Página {studentPage} de {studentPageCount}</strong>
+              <button className="secondary" disabled={studentPage===studentPageCount} onClick={()=>setStudentPage(page=>Math.min(studentPageCount,page+1))}>Seguinte</button>
+            </div>
+          </div>}
         </section>
         <section className="panel gate-panel queue-panel">
           <div className="panel-heading"><div><h2>Fila de recolhas</h2><p>Chama os alunos e confirma a entrega à pessoa autorizada.</p></div></div>

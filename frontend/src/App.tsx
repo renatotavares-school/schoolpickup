@@ -59,14 +59,14 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
 }
 
 
-type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string};
+type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;pickup_pending?:boolean};
 function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()=>void}) {
   const [students,setStudents]=useState<GuardianStudent[]>([]);
   const [busyId,setBusyId]=useState('');
   const [notice,setNotice]=useState<Notice|null>(null);
   const [loading,setLoading]=useState(true);
-  const refresh=useCallback(async()=>{
-    setLoading(true);
+  const refresh=useCallback(async(silent=false)=>{
+    if(!silent)setLoading(true);
     try {
       const data=await request<{students:GuardianStudent[]}>('/v1/students',token);
       setStudents(data.students||[]);
@@ -76,13 +76,14 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
       if(/sessão inválida|expirada/i.test(message))logout();
     } finally {setLoading(false);}
   },[token,logout]);
-  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{void refresh();const timer=window.setInterval(()=>{void refresh(true);},15000);return ()=>window.clearInterval(timer);},[refresh]);
   async function pickup(student:GuardianStudent) {
     setBusyId(student.id);
     setNotice(null);
     try {
-      await request('/v1/pickups',token,{method:'POST',body:JSON.stringify({studentId:student.id})});
-      setNotice({kind:'success',text:'Pedido de recolha de '+student.full_name+' enviado à Portaria.'});
+      const result=await request<{alreadyPending?:boolean}>('/v1/pickups',token,{method:'POST',body:JSON.stringify({studentId:student.id})});
+      setStudents(current=>current.map(item=>item.id===student.id?{...item,pickup_pending:true}:item));
+      setNotice({kind:'success',text:result.alreadyPending?'Já existe um pedido de recolha para '+student.full_name+'.':'Pedido de recolha de '+student.full_name+' enviado à Portaria.'});
     } catch(err) {setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível pedir a recolha.'});}
     finally {setBusyId('');}
   }
@@ -104,7 +105,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
           {loading?<div className="guardian-loading"><span className="loading-dot"/><span>A carregar os teus alunos…</span></div>:students.length?<div className="guardian-student-grid">{students.map(student=><article className="guardian-student-card" key={student.id}>
             <div className="guardian-student-top"><div className="guardian-student-icon"><GraduationCap size={23}/></div><div className="guardian-student-identity"><h3>{student.full_name}</h3><p>N.º {student.student_number}</p></div></div>
             <div className="guardian-student-meta"><span><small>Ano</small><strong>{student.school_year}</strong></span><span><small>Turma</small><strong>{student.class_name}</strong></span></div>
-            <button className="primary guardian-pickup-button" disabled={busyId!==''} onClick={()=>void pickup(student)}><Megaphone size={19}/>{busyId===student.id?'A enviar pedido…':'Pedir recolha deste aluno'}</button>
+            <button className={student.pickup_pending?"secondary guardian-pickup-button guardian-pickup-pending":"primary guardian-pickup-button"} disabled={busyId!==''||!!student.pickup_pending} onClick={()=>void pickup(student)}>{student.pickup_pending?<Check size={19}/>:<Megaphone size={19}/ >}{busyId===student.id?'A enviar pedido…':student.pickup_pending?'Pedido realizado — em espera':'Pedir recolha deste aluno'}</button>{student.pickup_pending&&<p className="guardian-pickup-status">A Portaria já recebeu o pedido. O botão ficará disponível novamente após a conclusão da recolha.</p>}
           </article>)}</div>:<div className="guardian-empty"><Users size={28}/><h3>Não existem alunos associados</h3><p>Não encontrámos alunos associados à tua identificação. Contacta a secretaria do Colégio do Sardão para confirmar os teus dados.</p></div>}
         </section>
         <div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div>

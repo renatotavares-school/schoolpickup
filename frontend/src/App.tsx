@@ -656,7 +656,8 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
 </header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-        {activeSection==="reports"?<GateReports token={token}/>:<>\n        <div className="stats-grid gate-stats">
+        {activeSection==="reports"?<GateReports token={token}/>:<>
+        <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
         </div>

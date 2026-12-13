@@ -440,3 +440,18 @@
  .guardian-topbar .guardian-notification-button,.guardian-topbar .profile-settings-button{min-height:40px}
  .guardian-subtitle{max-width:none;width:100%;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.45}
 }
+
+/* Gate dashboard: QR action stays first, followed by queue and student search. */
+.gate-qr-top{display:flex;justify-content:flex-start;margin:0 0 16px}
+.refresh-stat-card{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:88px}
+.refresh-stat-card>span{display:block}
+.refresh-indicator-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+.refresh-indicator{width:30px;height:30px;padding:0;border:0;background:transparent;display:grid;place-items:center;border-radius:50%}
+.refresh-indicator:hover,.refresh-indicator:focus-visible{background:#e8f5ef;outline:2px solid #b9e8d2}
+.refresh-indicator i{display:block;width:10px;height:10px;border-radius:50%;background:#20a675;box-shadow:0 0 0 4px #e4f6ef}
+.refresh-info-popover{position:absolute;z-index:6;right:0;top:38px;width:max-content;max-width:230px;padding:10px 12px;border:1px solid #dfe7ef;border-radius:9px;background:#fff;box-shadow:0 8px 24px #18344d1c;color:#496176;font-size:11px;line-height:1.4}
+@media(max-width:650px){
+ .gate-qr-top{margin:0 0 10px}
+ .gate-qr-top .gate-qr-button{width:100%;min-height:46px}
+ .refresh-stat-card{min-height:82px}
+}

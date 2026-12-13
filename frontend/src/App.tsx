@@ -79,8 +79,8 @@ function GateQrScanner({onDetected,onClose}:{onDetected:(payload:string)=>void;o
     };
   },[]);
   return <div className="modal-backdrop"><section className="modal qr-scanner-modal">
-    <div className="modal-head"><div><p className="eyebrow">REGISTO DE ENTRADA</p><h2>Ler QR Code do aluno</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Fechar"><X size={19}/></button></div>
-    <p className="muted">Aponta a câmara traseira do equipamento ao QR Code do aluno.</p>
+    <div className="modal-head"><div><p className="eyebrow">REGISTO DE ENTRADA</p><h2>Ler QR Code</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Fechar"><X size={19}/></button></div>
+    <p className="muted">Aponta a câmara traseira ao QR Code do aluno ou da autorização temporária.</p>
     <div id="gate-qr-reader" className="gate-qr-reader"/>
     {starting&&!cameraError&&!detected&&<p className="muted">A iniciar câmara…</p>}
     {detected&&<p className="notice success"><Check size={16}/> QR Code lido. A validar e a registar a entrada…</p>}
@@ -207,12 +207,23 @@ function ProfileSettings({token,user,onUpdated}:{token:string;user:User;onUpdate
   return <><button type="button" className="secondary profile-settings-button" onClick={()=>setOpen(true)}><Pencil size={15}/> Os meus dados</button>{open&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">A MINHA CONTA</p><h2>Dados de acesso</h2></div><button className="icon-button" onClick={()=>setOpen(false)}><X size={19}/></button></div><form className="student-form" onSubmit={save}><label>Nome<input value={user.name} disabled/></label><label>Email<input value={user.email||'—'} disabled/></label><label>Telemóvel<input type="tel" autoComplete="tel" value={phone.replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setPhone(e.target.value.replace(/\D/g, '').slice(0,9))} placeholder="9xx xxx xxx" required/></label><p className="muted">O telemóvel também pode ser utilizado para iniciar sessão, juntamente com a tua password.</p>{error&&<div className="notice error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancelar</button><button className="primary" disabled={busy}><Check size={16}/>{busy?'A guardar…':'Guardar'}</button></div></form></section></div>}</>;
 }
 
+function TemporaryAuthorizationPage(){
+ const token=window.location.pathname.split('/').filter(Boolean).pop()||'';
+ const [data,setData]=useState<any>(null),[qr,setQr]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ useEffect(()=>{let active=true;void (async()=>{try{const response=await fetch(API+'/v1/temporary-authorizations/public/'+encodeURIComponent(token));const result=await response.json();if(!response.ok)throw new Error(result.error||'Não foi possível abrir a autorização.');const image=await QRCode.toDataURL(result.qrPayload,{width:320,margin:2,errorCorrectionLevel:'H'});if(active){setData(result.authorization);setQr(image);}}catch(err){if(active)setError(err instanceof Error?err.message:'Não foi possível abrir a autorização.');}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[token]);
+ return <main className="login-page"><section className="login-card" style={{maxWidth:480,textAlign:'center'}}><div className="brand-mark"><GraduationCap size={27}/></div><p className="eyebrow">COLÉGIO DO SARDÃO</p><h1>Autorização temporária</h1>{loading?<p className="muted">A validar autorização…</p>:error?<div className="notice error">{error}</div>:data&&<><p>Autorizado: <strong>{data.fullName}</strong></p><p className="muted">Válido exclusivamente em {new Date(data.authorizedDate+'T12:00:00').toLocaleDateString('pt-PT')}.</p><img src={qr} alt="QR Code de autorização temporária" width="280" height="280"/><h3>Alunos autorizados</h3>{data.students.map((student:any)=><p key={student.id}><strong>{student.full_name}</strong><br/><span className="muted">{student.school_year} ano · Turma {student.class_name}</span></p>)}<p className="muted">Apresenta este QR Code na Portaria. A autorização é válida apenas na data indicada.</p></>}</section></main>;
+}
+
 type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;pickup_pending?:boolean;pickup_status?:string|null};
 function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()=>void}) {
   const [students,setStudents]=useState<GuardianStudent[]>([]);
   const [busyId,setBusyId]=useState('');
   const [notice,setNotice]=useState<Notice|null>(null);
   const [loading,setLoading]=useState(true);
+  const [showTemporaryAuth,setShowTemporaryAuth]=useState(false);
+  const [temporaryForm,setTemporaryForm]=useState({fullName:'',phone:'',cc:'',authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[] as string[]});
+  const [temporaryLink,setTemporaryLink]=useState('');
+  const [temporaryBusy,setTemporaryBusy]=useState(false);
   const previousPickupStatus=useRef<Record<string,string|null>>({});
   const initialGuardianLoad=useRef(true);
   const [notificationPermission,setNotificationPermission]=useState<NotificationPermission>(()=>typeof Notification==='undefined'?'denied':Notification.permission);
@@ -239,6 +250,15 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
     } finally {setLoading(false);}
   },[token,logout]);
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>{void refresh(true);},15000);return ()=>window.clearInterval(timer);},[refresh]);
+  async function createTemporaryAuthorization(e:FormEvent){
+    e.preventDefault();setTemporaryBusy(true);setNotice(null);
+    try{
+      const result=await request<{url:string}>('/v1/temporary-authorizations',token,{method:'POST',body:JSON.stringify(temporaryForm)});
+      setTemporaryLink(result.url);
+      setNotice({kind:'success',text:'Autorização temporária criada. Partilha o link com a pessoa autorizada.'});
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível criar a autorização temporária.'});}
+    finally{setTemporaryBusy(false);}
+  }
   async function enableNotifications(){
     if(typeof Notification==='undefined'){setNotice({kind:'error',text:'Este navegador não suporta notificações. Podes continuar a consultar o estado na aplicação.'});return;}
     const permission=await Notification.requestPermission();
@@ -268,7 +288,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
         <section className="guardian-section">
           <div className="guardian-section-heading">
             <div><p className="eyebrow">A TUA FAMÍLIA</p><h2>Os meus alunos</h2><p>{loading?'A consultar as associações…':students.length===1?'Tens 1 aluno associado à tua conta.':'Tens '+students.length+' alunos associados à tua conta.'}</p></div>
-            <button className="secondary guardian-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/><span>{loading?'A atualizar…':'Atualizar'}</span></button>
+            <button className="secondary" onClick={()=>{setTemporaryForm({fullName:"",phone:"",cc:"",authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[]});setTemporaryLink("");setShowTemporaryAuth(true);}}><Plus size={16}/> Autorizar recolha temporária</button><button className="secondary guardian-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/><span>{loading?'A atualizar…':'Atualizar'}</span></button>
           </div>
           {loading?<div className="guardian-loading"><span className="loading-dot"/><span>A carregar os teus alunos…</span></div>:students.length?<div className="guardian-student-grid">{students.map(student=><article className="guardian-student-card" key={student.id}>
             <div className="guardian-student-top"><div className="guardian-student-icon"><GraduationCap size={23}/></div><div className="guardian-student-identity"><h3>{student.full_name}</h3><p>N.º {student.student_number}</p></div></div>
@@ -278,6 +298,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
         </section>
         <div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div>
       </section>
+      {showTemporaryAuth&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowTemporaryAuth(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">AUTORIZAÇÃO DE RECOLHA</p><h2>Autorizar pessoa temporária</h2></div><button className="icon-button" onClick={()=>setShowTemporaryAuth(false)}><X size={19}/></button></div>{temporaryLink?<div className="student-form"><p>Autorização criada com sucesso. Envia este link à pessoa que vai recolher o(s) aluno(s):</p><input readOnly value={temporaryLink}/><div className="modal-actions"><button type="button" className="secondary" onClick={()=>void navigator.clipboard.writeText(temporaryLink)}>Copiar link</button><button type="button" className="primary" onClick={()=>window.open(temporaryLink,'_blank','noopener,noreferrer')}>Abrir QR Code</button></div></div>:<form className="student-form" onSubmit={createTemporaryAuthorization}><label>Nome completo<input value={temporaryForm.fullName} onChange={e=>setTemporaryForm({...temporaryForm,fullName:e.target.value})} required/></label><label>Telemóvel<input type="tel" value={temporaryForm.phone} onChange={e=>setTemporaryForm({...temporaryForm,phone:e.target.value.replace(/\D/g,'').slice(0,9)})} placeholder="9xx xxx xxx" required/></label><label>Cartão de Cidadão<input value={temporaryForm.cc} onChange={e=>setTemporaryForm({...temporaryForm,cc:e.target.value})} required/></label><label>Data autorizada para levantamento<input type="date" min={new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'})} value={temporaryForm.authorizedDate} onChange={e=>setTemporaryForm({...temporaryForm,authorizedDate:e.target.value})} required/></label><div className="association-list"><h3>Alunos abrangidos</h3><p className="muted">Seleciona os alunos que esta pessoa está autorizada a recolher.</p>{students.map(student=><label key={student.id} style={{display:'flex',alignItems:'center',gap:10}}><input type="checkbox" checked={temporaryForm.studentIds.includes(student.id)} onChange={e=>setTemporaryForm({...temporaryForm,studentIds:e.target.checked?[...temporaryForm.studentIds,student.id]:temporaryForm.studentIds.filter(id=>id!==student.id)})}/><span><strong>{student.full_name}</strong><small>{student.school_year} ano · Turma {student.class_name}</small></span></label>)}</div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowTemporaryAuth(false)}>Cancelar</button><button className="primary" disabled={temporaryBusy||!temporaryForm.studentIds.length}>{temporaryBusy?'A criar…':'Gerar link e QR Code'}</button></div></form>}</section></div>}
       <footer className="guardian-mobile-footer"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" aria-label="Terminar sessão" title="Terminar sessão" onClick={logout}><LogOut size={19}/></button></footer>
     </main>
   </div>;
@@ -437,13 +458,22 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const handleQrDetected=useCallback(async(qrPayload:string)=>{
     setBusyId('qr-scan');
     try{
-      const result=await request<{checkedIn:boolean;atGate?:boolean;purpose?:string;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
-      setQuery('');
-      await refresh('');
-      setNotice({kind:'success',text:result.atGate
-        ? `${result.student.full_name} — chegada à Portaria confirmada. Estado atualizado para «Na Portaria».`
-        : `${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
-      playQrFeedback(true);
+      if(qrPayload.startsWith('TP1.')){
+        const result=await request<{authorizedPerson:string;calls:{student:Student}[]}>('/v1/attendance/temporary-qr-call',token,{method:'POST',body:JSON.stringify({qrPayload})});
+        result.calls.forEach(call=>speakStudentCall(call.student));
+        setQuery('');
+        await refresh('');
+        setNotice({kind:'success',text:result.authorizedPerson+' — chamada automática criada para: '+result.calls.map(call=>call.student.full_name).join(', ')+'.'});
+        playQrFeedback(true);
+      }else{
+        const result=await request<{checkedIn:boolean;atGate?:boolean;purpose?:string;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
+        setQuery('');
+        await refresh('');
+        setNotice({kind:'success',text:result.atGate
+          ? result.student.full_name+' — chegada à Portaria confirmada. Estado atualizado para «Na Portaria».'
+          : result.student.full_name+' — entrada registada com sucesso através do QR Code.'});
+        playQrFeedback(true);
+      }
     }catch(err){
       setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível validar o QR Code.'});
       playQrFeedback(false);
@@ -884,6 +914,7 @@ function App() {
   }
 
   if (window.location.pathname.replace(/\/$/,'') === '/chamadas') return <PublicCallsDisplay />;
+  if (window.location.pathname.startsWith('/autorizacao-temporaria/')) return <TemporaryAuthorizationPage />;
   if (!token || !user) return <Login onLogin={handleLogin} />;
   if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
   if (user.role === 'guardian') return <GuardianDashboard token={token} user={user} logout={logout} />;

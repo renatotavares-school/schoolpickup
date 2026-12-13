@@ -217,7 +217,7 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
   let newHash=currentHash;
   if(String(b.cc??'').trim()){
     if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de identificação em falta.'},503);
-    newHash=Uint8Array.from(await ccDigest(String(b.cc).trim(),c.env.CC_LOOKUP_SECRET));
+    const changedHash=await ccDigest(String(b.cc).trim(),c.env.CC_LOOKUP_SECRET);\n    if(!changedHash)return json(c,{error:'Cartão de Cidadão inválido.'},400);\n    newHash=Uint8Array.from(changedHash);
   }
   try{
     const guardianRows=await sql.query('SELECT id,user_id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);

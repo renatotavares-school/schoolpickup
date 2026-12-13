@@ -403,10 +403,12 @@ app.post('/v1/students',auth,role('admin'),async c=>{
   const existing=await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND student_number=$2 LIMIT 1',[cl.school,String(b.studentNumber).trim()]);
   if(existing.length)return json(c,{error:`Já existe um aluno com o número ${String(b.studentNumber).trim()}.`},409);
   try {
+    if(!c.env.QR_TOKEN_SECRET||c.env.QR_TOKEN_SECRET.length<32)return json(c,{error:'Configuração do QR Code em falta.'},503);
     const r=await sql.query(`INSERT INTO school_pickup.students(school_id,student_number,full_name,school_year,class_name)
       VALUES($1,$2,$3,$4,$5) RETURNING id,student_number,full_name,school_year,class_name,active`,[cl.school,String(b.studentNumber).trim(),b.name,b.year,b.className]);
+    await createStudentQr(sql,cl.school,r[0].id,cl.sub,c.env.QR_TOKEN_SECRET);
     await audit(sql,cl.school,cl.sub,'student.created','student',r[0].id);
-    return json(c,{student:r[0]},201);
+    return json(c,{student:r[0],qrCreated:true},201);
   } catch(e:any) {
     if(e?.code==='23505')return json(c,{error:`Já existe um aluno com o número ${String(b.studentNumber).trim()}.`},409);
     throw e;
@@ -487,6 +489,7 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
   const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;
   if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);
   if(!c.env.CC_LOOKUP_SECRET || c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de correspondência de CC em falta.'},503);
+  if(!c.env.QR_TOKEN_SECRET||c.env.QR_TOKEN_SECRET.length<32)return json(c,{error:'Configuração do QR Code em falta.'},503);
   const sql=db(c.env);let imported=0,updated=0,errors:any[]=[];
   const toHex=(value:Uint8Array|null)=>value?Array.from(value).map(x=>x.toString(16).padStart(2,'0')).join(''):null;
   for(let i=0;i<items.length;i++){
@@ -549,6 +552,8 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
         cl.school,studentNumber,String(s.name).trim(),String(s.year).trim(),String(s.className).trim(),
         studentCcHash,JSON.stringify(guardianRecords),JSON.stringify(authorizedRecords)
       ]);
+      const activeQr=await sql.query('SELECT 1 FROM school_pickup.student_qr_codes WHERE student_id=$1 AND school_id=$2 AND revoked_at IS NULL LIMIT 1',[result[0].id,cl.school]);
+      if(!activeQr.length)await createStudentQr(sql,cl.school,result[0].id,cl.sub,c.env.QR_TOKEN_SECRET);
       if(result[0].inserted)imported++;else updated++;
     }catch(e:any){
       errors.push({row:i+2,studentNumber:studentNumber||null,message:e instanceof Error?e.message:'Erro ao importar o registo.'});
@@ -714,13 +719,16 @@ app.get('/v1/students/:id/qr',auth,role('admin','guardian'),async c=>{
   }
   return json(c,{qrPayload,createdAt:rows[0].created_at,student:access[0],purpose:'entry_only'});
 });
-app.post('/v1/students/:id/qr/revoke',auth,role('admin'),async c=>{
+app.post('/v1/students/:id/qr/renew',auth,role('admin'),async c=>{
   const cl=c.get('claims'),studentId=c.req.param('id'),sql=db(c.env);
-  const rows=await sql.query(`UPDATE school_pickup.student_qr_codes SET revoked_at=now()
-    WHERE student_id=$1 AND school_id=$2 AND revoked_at IS NULL RETURNING id`,[studentId,cl.school]);
-  if(!rows.length)return json(c,{revoked:false,error:'O aluno não tem um QR Code ativo.'},404);
-  await audit(sql,cl.school,cl.sub,'student.qr_revoked','student',studentId);
-  return json(c,{revoked:true});
+  if(!c.env.QR_TOKEN_SECRET||c.env.QR_TOKEN_SECRET.length<32)return json(c,{error:'Configuração do QR Code em falta.'},503);
+  const student=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
+  if(!student.length)return json(c,{error:'Aluno não encontrado ou inativo.'},404);
+  await sql.query(`UPDATE school_pickup.student_qr_codes SET revoked_at=now()
+    WHERE student_id=$1 AND school_id=$2 AND revoked_at IS NULL`,[studentId,cl.school]);
+  const created=await createStudentQr(sql,cl.school,studentId,cl.sub,c.env.QR_TOKEN_SECRET);
+  await audit(sql,cl.school,cl.sub,'student.qr_replaced','student',studentId);
+  return json(c,{revoked:true,qrPayload:created.qrPayload,createdAt:created.createdAt,purpose:'entry_only'});
 });
 app.post('/v1/attendance/check-in',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),{studentId}=await c.req.json<any>(),sql=db(c.env);

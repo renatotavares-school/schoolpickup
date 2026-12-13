@@ -519,12 +519,21 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         setNotice({kind:'success',text:result.authorizedPerson+' — chamada automática criada para: '+result.calls.map(call=>call.student.full_name).join(', ')+'.'});
         playQrFeedback(true);
       }else{
-        const result=await request<{checkedIn:boolean;atGate?:boolean;purpose?:string;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
+        const result=await request<{checkedIn:boolean;atGate?:boolean;alreadyAtGate?:boolean;purpose?:string;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
         setQuery('');
-        await refresh('');
-        setNotice({kind:'success',text:result.atGate
-          ? result.student.full_name+' — chegada à Portaria confirmada. Estado atualizado para «Na Portaria».'
-          : result.student.full_name+' — entrada registada com sucesso através do QR Code.'});
+        if(result.alreadyAtGate){
+          const latest=await request<{queue:GateQueueItem[]}>('/v1/pickups',token);
+          const activePickup=latest.queue.find(item=>item.student_id===result.student.id&&item.status==='at_gate');
+          if(!activePickup)throw new Error('O aluno está Na Portaria, mas não foi possível localizar o pedido de recolha para confirmar a saída.');
+          setQueue(latest.queue);
+          setConfirmExit(activePickup);
+          setNotice({kind:'success',text:result.student.full_name+' — QR Code reconhecido. Confirma a saída no popup.'});
+        }else{
+          await refresh('');
+          setNotice({kind:'success',text:result.atGate
+            ? result.student.full_name+' — chegada à Portaria confirmada. Estado atualizado para «Na Portaria».'
+            : result.student.full_name+' — entrada registada com sucesso através do QR Code.'});
+        }
         playQrFeedback(true);
       }
     }catch(err){

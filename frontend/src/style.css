@@ -165,3 +165,15 @@
 .contact-list-search{display:flex;width:100%;margin:14px 0}
 .contact-list-search input{width:100%;max-width:460px;height:42px;padding:0 13px;border:1px solid #d7e1ed;border-radius:9px;background:#fff;color:#29415f;font:inherit}
 .contact-list-search input:focus{outline:2px solid rgba(47,111,170,.18);border-color:#3979b8}
+
+.student-related-contacts{margin:4px 0 8px;padding:14px;border:1px solid #e0e8f1;border-radius:10px;background:#fbfcfe}
+.student-related-contacts h3{margin:0 0 10px;font-size:14px;color:#526984}
+.student-related-list{display:flex;flex-direction:column;gap:8px}
+.student-related-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid #e6edf5;border-radius:8px;background:#fff}
+.student-related-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.student-related-row strong{font-size:13px;color:#29415f}
+.student-related-row small{font-size:12px;color:#7a8da5}
+.contact-role{flex-shrink:0;font-size:11px;font-weight:600;padding:5px 8px;border-radius:20px}
+.guardian-role{background:#eaf2fb;color:#285d91}
+.authorized-role{background:#edf5ef;color:#39734b}
+@media(max-width:520px){.student-related-row{align-items:flex-start;flex-direction:column;gap:7px}}

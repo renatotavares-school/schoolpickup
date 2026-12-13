@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
+import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -224,6 +224,13 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   const [temporaryForm,setTemporaryForm]=useState({fullName:'',phone:'',cc:'',authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[] as string[]});
   const [temporaryLink,setTemporaryLink]=useState('');
   const [temporaryBusy,setTemporaryBusy]=useState(false);
+  const [guardianSection,setGuardianSection]=useState<'students'|'authorizations'>('students');
+  const [fixedPeople,setFixedPeople]=useState<any[]>([]);
+  const [temporaryAuthorizations,setTemporaryAuthorizations]=useState<any[]>([]);
+  const [authorizationLoading,setAuthorizationLoading]=useState(false);
+  const [fixedForm,setFixedForm]=useState({fullName:'',cc:'',studentIds:[] as string[]});
+  const [fixedBusy,setFixedBusy]=useState(false);
+
   const previousPickupStatus=useRef<Record<string,string|null>>({});
   const initialGuardianLoad=useRef(true);
   const [notificationPermission,setNotificationPermission]=useState<NotificationPermission>(()=>typeof Notification==='undefined'?'denied':Notification.permission);
@@ -250,6 +257,37 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
     } finally {setLoading(false);}
   },[token,logout]);
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>{void refresh(true);},15000);return ()=>window.clearInterval(timer);},[refresh]);
+  const refreshAuthorizations=useCallback(async()=>{
+    setAuthorizationLoading(true);
+    try{
+      const [fixed,temp]=await Promise.all([
+        request<{people:any[]}>('/v1/guardian/authorized-people',token),
+        request<{authorizations:any[]}>('/v1/guardian/temporary-authorizations',token)
+      ]);
+      setFixedPeople(fixed.people||[]);setTemporaryAuthorizations(temp.authorizations||[]);
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar as autorizações.'});}
+    finally{setAuthorizationLoading(false);}
+  },[token]);
+  useEffect(()=>{if(guardianSection==='authorizations')void refreshAuthorizations();},[guardianSection,refreshAuthorizations]);
+  async function addFixedPerson(e:FormEvent){
+    e.preventDefault();setFixedBusy(true);
+    try{
+      await request('/v1/guardian/authorized-people',token,{method:'POST',body:JSON.stringify(fixedForm)});
+      setFixedForm({fullName:'',cc:'',studentIds:[]});setNotice({kind:'success',text:'Autorizado fixo adicionado.'});await refreshAuthorizations();
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível adicionar o autorizado.'});}
+    finally{setFixedBusy(false);}
+  }
+  async function removeFixedPerson(id:string){
+    if(!window.confirm('Queres remover este autorizado fixo? Deixará de poder levantar os alunos associados.'))return;
+    try{await request('/v1/guardian/authorized-people/'+id,token,{method:'PATCH',body:JSON.stringify({active:false})});setNotice({kind:'success',text:'Autorizado fixo removido.'});await refreshAuthorizations();}
+    catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível remover o autorizado.'});}
+  }
+  async function revokeTemporary(id:string){
+    if(!window.confirm('Queres revogar esta autorização temporária?'))return;
+    try{await request('/v1/guardian/temporary-authorizations/'+id,token,{method:'PATCH',body:JSON.stringify({})});setNotice({kind:'success',text:'Autorização temporária revogada.'});await refreshAuthorizations();}
+    catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível revogar a autorização.'});}
+  }
+
   async function createTemporaryAuthorization(e:FormEvent){
     e.preventDefault();setTemporaryBusy(true);setNotice(null);
     try{
@@ -278,24 +316,35 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   return <div className="app-shell guardian-app">
     <aside className="sidebar guardian-sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
-      <div className="nav-label">FAMÍLIA</div><div className="nav-item active"><Users size={18}/> Os meus alunos</div>
+      <div className="nav-label">FAMÍLIA</div><button type="button" className={guardianSection==='students'?'nav-item active':'nav-item'} onClick={()=>setGuardianSection('students')}><Users size={18}/> Os meus alunos</button><button type="button" className={guardianSection==='authorizations'?'nav-item active':'nav-item'} onClick={()=>setGuardianSection('authorizations')}><ShieldCheck size={18}/> Gestão de autorizações</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area guardian-main">
       <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div>{notificationPermission!=="granted"&&<button type="button" className="secondary guardian-notification-button" onClick={()=>void enableNotifications()}><Bell size={15}/> Ativar notificações</button>}<ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
       <section className="content guardian-content">
         {notice&&<div className={`notice ${notice.kind}`} role="status">{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" aria-label="Fechar mensagem" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-        <section className="guardian-section">
+        {guardianSection==='students'?<><section className="guardian-section">
           <div className="guardian-section-heading">
             <div><p className="eyebrow">A TUA FAMÍLIA</p><h2>Os meus alunos</h2><p>{loading?'A consultar as associações…':students.length===1?'Tens 1 aluno associado à tua conta.':'Tens '+students.length+' alunos associados à tua conta.'}</p></div>
-            <button className="secondary" onClick={()=>{setTemporaryForm({fullName:"",phone:"",cc:"",authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[]});setTemporaryLink("");setShowTemporaryAuth(true);}}><Plus size={16}/> Autorizar recolha temporária</button><button className="secondary guardian-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/><span>{loading?'A atualizar…':'Atualizar'}</span></button>
+            <button className="secondary guardian-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/><span>{loading?'A atualizar…':'Atualizar'}</span></button>
           </div>
           {loading?<div className="guardian-loading"><span className="loading-dot"/><span>A carregar os teus alunos…</span></div>:students.length?<div className="guardian-student-grid">{students.map(student=><article className="guardian-student-card" key={student.id}>
             <div className="guardian-student-top"><div className="guardian-student-icon"><GraduationCap size={23}/></div><div className="guardian-student-identity"><h3>{student.full_name}</h3><p>N.º {student.student_number}</p></div></div>
             <div className="guardian-student-meta"><span><small>Ano</small><strong>{student.school_year}</strong></span><span><small>Turma</small><strong>{student.class_name}</strong></span></div>
             <button className={student.pickup_status==="at_gate"?"secondary guardian-pickup-button guardian-at-gate guardian-at-gate-pulse":student.pickup_pending?"secondary guardian-pickup-button guardian-pickup-pending":"primary guardian-pickup-button"} disabled={busyId!==''||!!student.pickup_pending} onClick={()=>void pickup(student)}>{student.pickup_status==='at_gate'?<Check size={19}/>:student.pickup_pending?<Check size={19}/>:<Megaphone size={19}/>}{busyId===student.id?'A enviar pedido…':student.pickup_status==='at_gate'?'Aluno na Portaria — pronto a recolher':student.pickup_pending?'Pedido realizado — em espera':'Pedir recolha deste aluno'}</button>{student.pickup_status==='at_gate'?<p className="guardian-pickup-status guardian-at-gate-message">O aluno já está na Portaria e está pronto para ser recolhido.</p>:student.pickup_pending&&<p className="guardian-pickup-status">A Portaria já recebeu o pedido. O botão ficará disponível novamente após a conclusão da recolha.</p>}
           </article>)}</div>:<div className="guardian-empty"><Users size={28}/><h3>Não existem alunos associados</h3><p>Não encontrámos alunos associados à tua identificação. Contacta a secretaria do Colégio do Sardão para confirmar os teus dados.</p></div>}
-        </section>
+        </section><div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div></>:<section className="guardian-section">
+          <div className="guardian-section-heading"><div><p className="eyebrow">GESTÃO FAMILIAR</p><h2>Gestão de autorizações</h2><p>Gere as pessoas autorizadas a levantar os teus alunos.</p></div><button className="secondary" onClick={()=>{setTemporaryForm({fullName:'',phone:'',cc:'',authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[]});setTemporaryLink('');setShowTemporaryAuth(true);}}><Plus size={16}/> Nova autorização temporária</button></div>
+          {authorizationLoading?<div className="guardian-loading"><span className="loading-dot"/>A carregar autorizações…</div>:<>
+            <article className="guardian-student-card" style={{marginBottom:20}}><div className="guardian-section-heading"><div><h3>Autorizados fixos</h3><p>Pessoas que podem levantar os alunos de forma permanente.</p></div></div>
+              <form className="student-form" onSubmit={addFixedPerson}><label>Nome completo<input value={fixedForm.fullName} onChange={e=>setFixedForm({...fixedForm,fullName:e.target.value})} required/></label><label>Cartão de Cidadão<input value={fixedForm.cc} onChange={e=>setFixedForm({...fixedForm,cc:e.target.value})} required/></label><div className="association-list"><h3>Alunos autorizados</h3>{students.map(st=><label key={st.id} style={{display:'flex',gap:10,alignItems:'center'}}><input type="checkbox" checked={fixedForm.studentIds.includes(st.id)} onChange={e=>setFixedForm({...fixedForm,studentIds:e.target.checked?[...fixedForm.studentIds,st.id]:fixedForm.studentIds.filter(id=>id!==st.id)})}/>{st.full_name}</label>)}</div><div className="modal-actions"><button className="primary" disabled={fixedBusy||!fixedForm.studentIds.length}>{fixedBusy?'A guardar…':'Adicionar autorizado fixo'}</button></div></form>
+              <div className="guardian-student-grid">{fixedPeople.map(person=><article className="guardian-student-card" key={person.id}><h3>{person.full_name}</h3><p>{(person.students||[]).map((st:any)=>st.full_name).join(', ')}</p><button className="secondary" onClick={()=>void removeFixedPerson(person.id)}><Trash2 size={15}/> Remover</button></article>)}</div>{!fixedPeople.length&&<p className="muted">Ainda não existem autorizados fixos.</p>}
+            </article>
+            <article className="guardian-student-card"><div className="guardian-section-heading"><div><h3>Autorizações temporárias</h3><p>Consulta as autorizações atuais e o respetivo histórico.</p></div></div>
+              {temporaryAuthorizations.length?temporaryAuthorizations.map(auth=><div key={auth.id} style={{display:'flex',justifyContent:'space-between',gap:16,alignItems:'center',padding:'14px 0',borderBottom:'1px solid var(--border,#e5e7eb)'}}><div><strong>{auth.full_name}</strong><p>{(auth.students||[]).map((st:any)=>st.full_name).join(', ')}</p><small>Data: {String(auth.valid_on).slice(0,10)} · Estado: <strong>{auth.status}</strong></small></div>{auth.status==='válida'&&<button className="secondary" onClick={()=>void revokeTemporary(auth.id)}>Revogar</button>}</div>):<p className="muted">Ainda não existem autorizações temporárias.</p>}
+            </article>
+          </>}
+        </section>}
         <div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div>
       </section>
       {showTemporaryAuth&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowTemporaryAuth(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">AUTORIZAÇÃO DE RECOLHA</p><h2>Autorizar pessoa temporária</h2></div><button className="icon-button" onClick={()=>setShowTemporaryAuth(false)}><X size={19}/></button></div>{temporaryLink?<div className="student-form"><p>Autorização criada com sucesso. Envia este link à pessoa que vai recolher o(s) aluno(s):</p><div style={{display:"flex",gap:8,alignItems:"center"}}><input readOnly value={temporaryLink} style={{flex:1,minWidth:0}}/><button type="button" className="secondary" style={{whiteSpace:"nowrap"}} onClick={()=>void navigator.clipboard.writeText(temporaryLink)}><Copy size={16}/> Copiar</button></div><div className="modal-actions"><button type="button" className="primary" onClick={()=>window.open(temporaryLink,'_blank','noopener,noreferrer')}>Abrir QR Code</button></div></div>:<form className="student-form" onSubmit={createTemporaryAuthorization}><label>Nome completo<input value={temporaryForm.fullName} onChange={e=>setTemporaryForm({...temporaryForm,fullName:e.target.value})} required/></label><label>Telemóvel<input type="tel" value={temporaryForm.phone} onChange={e=>setTemporaryForm({...temporaryForm,phone:e.target.value.replace(/\D/g,'').slice(0,9)})} placeholder="9xx xxx xxx" required/></label><label>Cartão de Cidadão<input value={temporaryForm.cc} onChange={e=>setTemporaryForm({...temporaryForm,cc:e.target.value})} required/></label><label>Data autorizada para levantamento<input type="date" min={new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'})} value={temporaryForm.authorizedDate} onChange={e=>setTemporaryForm({...temporaryForm,authorizedDate:e.target.value})} required/></label><div className="association-list"><h3>Alunos abrangidos</h3><p className="muted">Seleciona os alunos que esta pessoa está autorizada a recolher.</p>{students.map(student=><label key={student.id} style={{display:'flex',alignItems:'center',gap:10}}><input type="checkbox" checked={temporaryForm.studentIds.includes(student.id)} onChange={e=>setTemporaryForm({...temporaryForm,studentIds:e.target.checked?[...temporaryForm.studentIds,student.id]:temporaryForm.studentIds.filter(id=>id!==student.id)})}/><span><strong>{student.full_name}</strong><small>{student.school_year} ano · Turma {student.class_name}</small></span></label>)}</div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowTemporaryAuth(false)}>Cancelar</button><button className="primary" disabled={temporaryBusy||!temporaryForm.studentIds.length}>{temporaryBusy?'A criar…':'Gerar link e QR Code'}</button></div></form>}</section></div>}

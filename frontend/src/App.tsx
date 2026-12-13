@@ -149,7 +149,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
 }
 
 type PickupPerson = { id: string; type: 'guardian'|'authorized'; full_name: string; cc: string|null };
-type GateQueueItem = { id: string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string; pickup_person_name?: string|null; pickup_person_cc?: string|null; pickup_person_role?: string|null };
+type GateQueueItem = { id: string; student_id:string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string; pickup_person_name?: string|null; pickup_person_cc?: string|null; pickup_person_role?: string|null };
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
@@ -336,7 +336,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   async function openConfirmExit(item:GateQueueItem){
     setSelectedPickupPerson('');setPickupPeople([]);
     if(item.source==='gate'){
-      try{const data=await request<{people:PickupPerson[]}>(`/v1/students/${(students.find(s=>s.student_number===item.student_number)||({id:''} as Student)).id}/pickup-people`,token);setPickupPeople(data.people||[]);}
+      try{const data=await request<{people:PickupPerson[]}>(`/v1/students/${item.student_id}/pickup-people`,token);setPickupPeople(data.people||[]);}
       catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar as pessoas autorizadas.'});return;}
     }
     setConfirmExit(item);

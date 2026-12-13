@@ -6,7 +6,7 @@ const API = 'https://schoolpickup.renato-tavares.workers.dev';
 type User = { id: string; name: string; role: string; schoolId: string };
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
-type GateUser = { id: string; full_name: string; email: string; active: boolean; created_at: string };
+type GateUser = { id: string; full_name: string; email: string; phone?: string; active: boolean; created_at: string };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -19,7 +19,8 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
 }
 
 function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [cc, setCc] = useState('');
@@ -31,7 +32,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
     try {
       const result = await fetch(API + (registerMode ? '/v1/auth/register-guardian' : '/v1/auth/login'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(registerMode ? { fullName, email, password, cc } : { email, password })
+        body: JSON.stringify(registerMode ? { fullName, email: identifier, phone, password, cc } : { identifier, password })
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error || 'Não foi possível iniciar sessão.');
@@ -47,7 +48,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
       <p className="muted">Gestão segura da recolha de alunos.</p>
       <form onSubmit={submit} className="login-form">
         {registerMode && <><label>Nome completo<input autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} required /></label><label>Número do Cartão de Cidadão<input autoComplete="off" value={cc} onChange={e=>setCc(e.target.value)} required /></label></>}
-        <label>Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@escola.pt" required /></label>
+        {registerMode && <label>Telemóvel<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+351 9xx xxx xxx" required /></label>}<label>Email ou telemóvel<input autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="nome@escola.pt ou +351 9xx xxx xxx" required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
         {error && <div className="notice error"><CircleAlert size={16}/>{error}</div>}
         <button className="primary full" disabled={busy}>{busy ? 'A validar…' : registerMode ? 'Criar conta' : 'Iniciar sessão'}</button>
@@ -360,8 +361,9 @@ function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [gateUsers, setGateUsers] = useState<GateUser[]>([]);
   const [showGateUser, setShowGateUser] = useState(false);
-  const [gateUserForm, setGateUserForm] = useState({ fullName: '', email: '', password: '' });
+  const [gateUserForm, setGateUserForm] = useState({ fullName: '', email: '', phone: '', password: '' });
   const [gateUserBusy, setGateUserBusy] = useState(false);
+  const [editingGateUser, setEditingGateUser] = useState<GateUser|null>(null);
 
   const logout = useCallback(() => {
     sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
@@ -414,7 +416,7 @@ function App() {
     e.preventDefault(); if (!token) return; setGateUserBusy(true);
     try {
       await request('/v1/users', token, { method: 'POST', body: JSON.stringify(gateUserForm) });
-      setGateUserForm({ fullName: '', email: '', password: '' }); setShowGateUser(false);
+      setGateUserForm({ fullName: '', email: '', phone: '', password: '' }); setShowGateUser(false);
       setNotice({ kind: 'success', text: 'Utilizador da Portaria criado com sucesso.' }); await loadGateUsers(token);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível criar o utilizador.' }); }
     finally { setGateUserBusy(false); }
@@ -497,11 +499,11 @@ function App() {
   function downloadStudentTemplate() {
     const headers = [
       'Número do Aluno', 'CC Aluno', 'Nome', 'Ano', 'Turma',
-      'CC Encarregado 1', 'Nome Encarregado 1',
-      'CC Encarregado 2', 'Nome Encarregado 2',
-      'CC Autorizado 1', 'autorizado 1', 'CC Autorizado 2', 'autorizado 2',
-      'CC Autorizado 3', 'autorizado 3', 'CC Autorizado 4', 'autorizado 4',
-      'CC Autorizado 5', 'autorizado 5', 'CC Autorizado 6', 'autorizado 6'
+      'CC Encarregado 1', 'Nome Encarregado 1', 'Telemóvel Encarregado 1',
+      'CC Encarregado 2', 'Nome Encarregado 2', 'Telemóvel Encarregado 2',
+      'CC Autorizado 1', 'autorizado 1', 'Telemóvel Autorizado 1', 'CC Autorizado 2', 'autorizado 2', 'Telemóvel Autorizado 2',
+      'CC Autorizado 3', 'autorizado 3', 'Telemóvel Autorizado 3', 'CC Autorizado 4', 'autorizado 4', 'Telemóvel Autorizado 4',
+      'CC Autorizado 5', 'autorizado 5', 'Telemóvel Autorizado 5', 'CC Autorizado 6', 'autorizado 6', 'Telemóvel Autorizado 6'
     ];
     const studentsSheet = XLSX.utils.aoa_to_sheet([headers]);
     studentsSheet['!cols'] = [
@@ -511,7 +513,7 @@ function App() {
       { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
       { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 30 }
     ];
-    studentsSheet['!autofilter'] = { ref: 'A1:U1' };
+    studentsSheet['!autofilter'] = { ref: 'A1:AC1' };
     studentsSheet['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' };
 
     const instructions = [
@@ -519,7 +521,8 @@ function App() {
       ['Preencha uma linha por aluno na folha "Alunos".'],
       ['Campos obrigatórios: Número do Aluno, Nome, Ano e Turma.'],
       ['Preencha os Cartões de Cidadão do aluno, dos encarregados e dos autorizados permanentes quando disponíveis.'],
-      ['Para cada autorizado, preencha CC Autorizado N e autorizado N com o número de CC e nome da pessoa.'],
+      ['Para cada encarregado e autorizado, preencha também o respetivo telemóvel. Este número poderá ser utilizado como alternativa ao email no login.'],
+      ['Para cada autorizado, preencha CC Autorizado N, autorizado N e Telemóvel Autorizado N.'],
       ['Não altere os nomes das colunas da primeira linha.'],
       ['O número do aluno tem de ser único. Registos com números já existentes serão ignorados e reportados como duplicados.'],
       ['Guarde o ficheiro em formato .xlsx antes de o carregar na aplicação.'],
@@ -566,11 +569,13 @@ function App() {
         studentCc: get(row, ['cc aluno','cartao de cidadao aluno']),
         guardians: [1,2].map(n => ({
           cc: get(row, [`cc encarregado ${n}`]),
-          name: get(row, [`nome encarregado ${n}`])
+          name: get(row, [`nome encarregado ${n}`]),
+          phone: get(row, [`telemovel encarregado ${n}`, `telefone encarregado ${n}`])
         })).filter(person => person.cc && person.name),
         authorizedPeople: [1,2,3,4,5,6].map(n => ({
           cc: get(row, [`cc autorizado ${n}`]),
-          name: get(row, [`autorizado ${n}`, `nome autorizado ${n}`])
+          name: get(row, [`autorizado ${n}`, `nome autorizado ${n}`]),
+          phone: get(row, [`telemovel autorizado ${n}`, `telefone autorizado ${n}`])
         })).filter(person => person.cc && person.name)
       })).filter(row => row.studentNumber && row.name && row.year && row.className);
       const result = await request<{imported:number;errors:Array<{row:number;message:string}>}>('/v1/students/import', token, {
@@ -623,8 +628,8 @@ function App() {
 
         {user.role === 'admin' && <section className="panel gate-users-panel">
           <div className="panel-heading"><div><h2>Utilizadores da Portaria</h2><p>Cria e gere os acessos das funcionárias da portaria.</p></div><button className="primary" onClick={()=>setShowGateUser(true)}><Plus size={16}/> Novo utilizador</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
-            {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={4} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
+          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
+            {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{gateUser.phone||'—'}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
         </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
@@ -634,6 +639,7 @@ function App() {
     {showGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowGateUser(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO ACESSO</p><h2>Criar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setShowGateUser(false)}><X size={19}/></button></div><form onSubmit={createGateUser} className="student-form">
       <label>Nome completo<input value={gateUserForm.fullName} onChange={e=>setGateUserForm({...gateUserForm,fullName:e.target.value})} required /></label>
       <label>Email<input type="email" autoComplete="off" value={gateUserForm.email} onChange={e=>setGateUserForm({...gateUserForm,email:e.target.value})} required /></label>
+      <label>Telemóvel<input type="tel" autoComplete="tel" value={gateUserForm.phone} onChange={e=>setGateUserForm({...gateUserForm,phone:e.target.value})} placeholder="+351 9xx xxx xxx" required /></label>
       <label>Password inicial<input type="password" autoComplete="new-password" minLength={12} value={gateUserForm.password} onChange={e=>setGateUserForm({...gateUserForm,password:e.target.value})} required /><small className="field-hint">Mínimo de 12 caracteres. Comunica a password à funcionária por um canal seguro.</small></label>
       <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowGateUser(false)}>Cancelar</button><button className="primary" disabled={gateUserBusy}><Plus size={16}/> {gateUserBusy ? "A criar…" : "Criar utilizador"}</button></div>
     </form></section></div>}

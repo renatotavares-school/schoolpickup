@@ -481,7 +481,7 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
   if(!inside.length||!inside[0].is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
   if(cl.role==='guardian'){
     const activeRequest=await sql.query(`SELECT id,status,requested_at FROM school_pickup.pickup_requests
-      WHERE school_id=$1 AND student_id=$2 AND status IN ('pending','announced')
+      WHERE school_id=$1 AND student_id=$2 AND status IN ('pending','announced','at_gate')
       ORDER BY requested_at DESC LIMIT 1`,[cl.school,b.studentId]);
     if(activeRequest.length)return json(c,{request:activeRequest[0],alreadyPending:true});
   }

@@ -446,7 +446,9 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
           INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,cc_encrypted,phone)
           SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex'),decode(a.cc_encrypted,'hex'),a.phone
           FROM student_upsert st CROSS JOIN authorized_input a
-          ON CONFLICT DO NOTHING
+          ON CONFLICT (school_id,student_id,cc_lookup_hmac) WHERE cc_lookup_hmac IS NOT NULL
+          DO UPDATE SET full_name=EXCLUDED.full_name,cc_encrypted=EXCLUDED.cc_encrypted,
+            phone=COALESCE(EXCLUDED.phone,school_pickup.authorized_pickup_people.phone),active=true
           RETURNING 1
         )
         SELECT st.id,st.inserted,

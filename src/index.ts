@@ -79,6 +79,8 @@ app.get('/health',c=>json(c,{ok:true,service:'school-pickup-api'}));
 // Public, read-only display: expose only the minimum student information needed at the school entrance.
 app.get('/v1/public/calls',async c=>{
   const sql=db(c.env);
+  const schoolRows=await sql.query("SELECT timezone FROM school_pickup.schools WHERE id='9fe4610b-bd6c-4749-aaff-0afa4f15a521' AND active=true");
+  const timezone=schoolRows[0]?.timezone||'Europe/Lisbon';
   const rows=await sql.query(`SELECT
       pr.id,
       CASE
@@ -94,7 +96,19 @@ app.get('/v1/public/calls',async c=>{
       AND s.active=true
     ORDER BY CASE WHEN pr.status='at_gate' THEN 0 ELSE 1 END,pr.requested_at ASC
     LIMIT 50`);
-  return json(c,{calls:rows});
+  const waitAverages=await sql.query(`SELECT s.school_year,
+      ROUND(AVG(EXTRACT(EPOCH FROM (pr.at_gate_at-pr.requested_at))))::int AS average_seconds,
+      COUNT(*)::int AS sample_count
+    FROM school_pickup.pickup_requests pr
+    JOIN school_pickup.students s ON s.id=pr.student_id
+    WHERE pr.school_id='9fe4610b-bd6c-4749-aaff-0afa4f15a521'
+      AND s.active=true AND pr.at_gate_at IS NOT NULL
+      AND pr.requested_at >= ((now() AT TIME ZONE $1)::date::timestamp AT TIME ZONE $1)
+      AND pr.requested_at < (((now() AT TIME ZONE $1)::date + INTERVAL '1 day')::timestamp AT TIME ZONE $1)
+      AND pr.at_gate_at < (((now() AT TIME ZONE $1)::date + INTERVAL '1 day')::timestamp AT TIME ZONE $1)
+    GROUP BY s.school_year
+    ORDER BY s.school_year`,[timezone]);
+  return json(c,{calls:rows,waitAverages});
 });
 
 

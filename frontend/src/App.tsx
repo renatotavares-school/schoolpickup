@@ -125,8 +125,10 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
 
 
 type PublicCall = {id:string;display_name:string;school_year:string;class_name:string;status:'announced'|'at_gate';requested_at:string;at_gate_at:string|null};
+type DailyWaitAverage = {school_year:string;average_seconds:number;sample_count:number};
 function PublicCallsDisplay(){
   const [calls,setCalls]=useState<PublicCall[]>([]);
+  const [waitAverages,setWaitAverages]=useState<DailyWaitAverage[]>([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [updatedAt,setUpdatedAt]=useState<Date|null>(null);
@@ -135,13 +137,21 @@ function PublicCallsDisplay(){
       const response=await fetch(API+'/v1/public/calls',{cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'Não foi possível carregar as chamadas.');
-      setCalls(data.calls||[]);setError('');setUpdatedAt(new Date());
+      setCalls(data.calls||[]);setWaitAverages(data.waitAverages||[]);setError('');setUpdatedAt(new Date());
     }catch(err){setError(err instanceof Error?err.message:'Falha de comunicação com o servidor.');}
     finally{setLoading(false);}
   },[]);
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),10000);return()=>window.clearInterval(timer);},[refresh]);
   const waitingCalls=calls.filter(call=>call.status==='announced');
   const atGateCalls=calls.filter(call=>call.status==='at_gate');
+  const formatWait=(seconds:number)=>{
+    const minutes=Math.floor(seconds/60),remainingSeconds=Math.round(seconds%60);
+    if(minutes<1)return '<1 min';
+    if(minutes<60)return minutes+' min';
+    const hours=Math.floor(minutes/60),remainingMinutes=minutes%60;
+    return hours+' h'+(remainingMinutes?' '+remainingMinutes+' min':'');
+  };
+  const formatYear=(year:string)=>Number.isFinite(Number(year))?year+'º ano':year;
   const renderCalls=(items:PublicCall[],emptyText:string)=><div className="public-calls-column-list">{items.length===0?<div className="public-calls-column-empty">{emptyText}</div>:items.map(call=><article className="public-call-card" key={call.id}>
     <div className="public-call-student"><strong>{call.display_name}</strong><span>{call.school_year} ano · Turma {call.class_name}</span></div>
   </article>)}</div>;
@@ -151,7 +161,13 @@ function PublicCallsDisplay(){
       <div className="public-calls-live"><span className="public-live-dot"/><span>Atualização automática</span></div>
     </header>
     <section className="public-calls-content">
-      <div className="public-calls-count">{calls.length===0?'':calls.length===1?'1 aluno chamado':calls.length+' alunos chamados'}</div>
+      <div className="public-calls-summary-bar">
+        <div className="public-calls-count">{calls.length===0?'':calls.length===1?'1 aluno chamado':calls.length+' alunos chamados'}</div>
+        <aside className="public-wait-average" aria-label="Tempo médio de espera por ano de escolaridade">
+          <div className="public-wait-average-heading">Tempo médio de espera · Hoje</div>
+          {waitAverages.length===0?<span className="public-wait-average-empty">Sem chegadas registadas hoje</span>:<div className="public-wait-average-items">{waitAverages.map(item=><div className="public-wait-average-item" key={item.school_year}><span>{formatYear(item.school_year)}</span><strong>{formatWait(item.average_seconds)}</strong></div>)}</div>}
+        </aside>
+      </div>
       {error?<div className="public-calls-empty"><strong>Não foi possível atualizar o ecrã.</strong><span>{error}</span></div>:loading?<div className="public-calls-empty"><span className="public-calls-loader"/>A carregar chamadas…</div>:<div className="public-calls-columns">
         <section className="public-calls-column waiting"><header><h2>Em espera</h2><span>{waitingCalls.length}</span></header>{renderCalls(waitingCalls,'Não existem alunos em espera.')}</section>
         <section className="public-calls-column at-gate"><header><h2>Na Portaria</h2><span>{atGateCalls.length}</span></header>{renderCalls(atGateCalls,'Ainda não chegaram alunos à Portaria.')}</section>

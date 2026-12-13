@@ -130,11 +130,24 @@ app.post('/v1/auth/login',async c=>{
   const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
   return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id}});
 });
-app.get('/v1/me',auth,async c=>{const cl=c.get('claims'),sql=db(c.env);const rows=await sql.query('SELECT id,full_name,role FROM school_pickup.app_users WHERE id=$1 AND active=true',[cl.sub]);return json(c,{user:{...cl,name:rows[0]?.full_name||'Utilizador'}});});
+app.get('/v1/me',auth,async c=>{const cl=c.get('claims'),sql=db(c.env);const rows=await sql.query('SELECT id,full_name,role,email,phone FROM school_pickup.app_users WHERE id=$1 AND active=true',[cl.sub]);return json(c,{user:{...cl,id:rows[0]?.id,name:rows[0]?.full_name||'Utilizador',email:rows[0]?.email,phone:rows[0]?.phone||''}});});
+app.patch('/v1/me',auth,async c=>{
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
+  const phone=normalizePhone(String(b.phone??''));
+  if(!phone)return json(c,{error:'Indica um número de telemóvel válido.'},400);
+  try{
+    const rows=await sql.query('UPDATE school_pickup.app_users SET phone=$2 WHERE id=$1 AND active=true RETURNING id,full_name,role,email,phone',[cl.sub,phone]);
+    if(!rows.length)return json(c,{error:'Conta não encontrada.'},404);
+    await sql.query('UPDATE school_pickup.guardians SET phone=$2 WHERE user_id=$1',[cl.sub,phone]);
+    await sql.query('UPDATE school_pickup.authorized_pickup_people SET phone=$2 WHERE user_id=$1',[cl.sub,phone]);
+    await audit(sql,cl.school,cl.sub,'profile.phone_updated','app_user',cl.sub);
+    return json(c,{user:rows[0]});
+  }catch(e:any){if(e?.code==='23505')return json(c,{error:'Este número de telemóvel já está associado a outra conta.'},409);throw e;}
+});
 
 app.get('/v1/users',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
-  const rows=await sql.query(`SELECT u.id,u.full_name,u.email,u.active,u.created_at
+  const rows=await sql.query(`SELECT u.id,u.full_name,u.email,u.phone,u.active,u.created_at
     FROM school_pickup.app_users u
     JOIN school_pickup.school_memberships m ON m.user_id=u.id
     WHERE m.school_id=$1 AND u.role='gate'
@@ -148,7 +161,7 @@ app.post('/v1/users',auth,role('admin'),async c=>{
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   const sql=db(c.env);
-  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) LIMIT 1',[email]);
+  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) OR phone=$2 LIMIT 1',[email,phone]);
   if(duplicate.length)return json(c,{error:'Já existe um utilizador com este email.'},409);
   const credentials=await hashPassword(password);
   try{

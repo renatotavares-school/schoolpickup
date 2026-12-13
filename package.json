@@ -6,15 +6,21 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev:web": "vite --host 0.0.0.0",
+    "build:web": "vite build"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
-    "hono": "^4.7.2"
+    "hono": "^4.7.2",
+    "html5-qrcode": "^2.3.8",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
     "typescript": "^5.8.2",
-    "wrangler": "^4.7.1"
+    "wrangler": "^4.7.1",
+    "vite": "^6.1.0",
+    "@types/qrcode": "^1.5.5"
   }
 }

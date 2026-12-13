@@ -264,3 +264,16 @@
 .public-call-card.called .public-call-student strong{color:#344054}
 .public-call-card.ready{border-color:#b9e2cd;border-left-color:#159568;background:#f5fbf7}
 .public-call-status.ready{background:#e2f5ec;color:#08734d;border:1px solid #b9e2cd}
+
+
+/* Correção definitiva: estado CHAMADO a amarelo no dashboard público */
+.public-calls-page .public-call-card.called{
+  background:#fffaf0!important;
+  border:1px solid #f2d27b!important;
+  border-left:7px solid #eab308!important;
+}
+.public-calls-page .public-call-status.called{
+  background:#fff4d6!important;
+  color:#946200!important;
+  border:1px solid #f2d27b!important;
+}

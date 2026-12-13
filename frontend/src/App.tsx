@@ -66,6 +66,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   const [notice,setNotice]=useState<Notice|null>(null);
   const [loading,setLoading]=useState(true);
   const refresh=useCallback(async()=>{
+    setLoading(true);
     try {
       const data=await request<{students:GuardianStudent[]}>('/v1/students',token);
       setStudents(data.students||[]);
@@ -78,28 +79,37 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   useEffect(()=>{void refresh();},[refresh]);
   async function pickup(student:GuardianStudent) {
     setBusyId(student.id);
+    setNotice(null);
     try {
       await request('/v1/pickups',token,{method:'POST',body:JSON.stringify({studentId:student.id})});
-      setNotice({kind:'success',text:`Pedido de recolha de ${student.full_name} enviado à Portaria.`});
+      setNotice({kind:'success',text:'Pedido de recolha de '+student.full_name+' enviado à Portaria.'});
     } catch(err) {setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível pedir a recolha.'});}
     finally {setBusyId('');}
   }
-  return <div className="app-shell">
-    <aside className="sidebar">
+  return <div className="app-shell guardian-app">
+    <aside className="sidebar guardian-sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">FAMÍLIA</div><div className="nav-item active"><Users size={18}/> Os meus alunos</div>
       <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
-    <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Os meus alunos</h1></div><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div></header>
-      <section className="content">
-        {notice&&<div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-        <section className="panel" style={{paddingBottom:22}}>
-          <div className="panel-heading"><div><h2>Alunos associados à tua identificação</h2><p>Podes pedir a recolha quando o aluno estiver na escola.</p></div><button className="secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Atualizar</button></div>
-          {loading?<p className="empty">A carregar…</p>:students.length?<div className="table-wrap"><table><thead><tr><th>Aluno</th><th>N.º</th><th>Ano / Turma</th><th>Ação</th></tr></thead><tbody>{students.map(student=><tr key={student.id}><td className="student-name">{student.full_name}</td><td>{student.student_number}</td><td>{student.school_year} / {student.class_name}</td><td><button className="primary small-action" disabled={busyId===student.id} onClick={()=>void pickup(student)}><Megaphone size={14}/>{busyId===student.id?'A enviar…':'Pedir recolha'}</button></td></tr>)}</tbody></table></div>:<p className="empty">Não foram encontrados alunos associados a esta conta. Contacta a secretaria.</p>}
+    <main className="main-area guardian-main">
+      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div></header>
+      <section className="content guardian-content">
+        {notice&&<div className={`notice ${notice.kind}`} role="status">{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" aria-label="Fechar mensagem" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
+        <section className="guardian-section">
+          <div className="guardian-section-heading">
+            <div><p className="eyebrow">A TUA FAMÍLIA</p><h2>Os meus alunos</h2><p>{loading?'A consultar as associações…':students.length===1?'Tens 1 aluno associado à tua conta.':'Tens '+students.length+' alunos associados à tua conta.'}</p></div>
+            <button className="secondary guardian-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/><span>{loading?'A atualizar…':'Atualizar'}</span></button>
+          </div>
+          {loading?<div className="guardian-loading"><span className="loading-dot"/><span>A carregar os teus alunos…</span></div>:students.length?<div className="guardian-student-grid">{students.map(student=><article className="guardian-student-card" key={student.id}>
+            <div className="guardian-student-top"><div className="guardian-student-icon"><GraduationCap size={23}/></div><div className="guardian-student-identity"><h3>{student.full_name}</h3><p>N.º {student.student_number}</p></div></div>
+            <div className="guardian-student-meta"><span><small>Ano</small><strong>{student.school_year}</strong></span><span><small>Turma</small><strong>{student.class_name}</strong></span></div>
+            <button className="primary guardian-pickup-button" disabled={busyId!==''} onClick={()=>void pickup(student)}><Megaphone size={19}/>{busyId===student.id?'A enviar pedido…':'Pedir recolha deste aluno'}</button>
+          </article>)}</div>:<div className="guardian-empty"><Users size={28}/><h3>Não existem alunos associados</h3><p>Não encontrámos alunos associados à tua identificação. Contacta a secretaria do Colégio do Sardão para confirmar os teus dados.</p></div>}
         </section>
-        <p className="footnote"><ShieldCheck size={14}/> As autorizações temporárias e os QR Codes serão disponibilizados numa fase seguinte.</p>
+        <div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div>
       </section>
+      <footer className="guardian-mobile-footer"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" aria-label="Terminar sessão" title="Terminar sessão" onClick={logout}><LogOut size={19}/></button></footer>
     </main>
   </div>;
 }

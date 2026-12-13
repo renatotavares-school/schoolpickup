@@ -182,3 +182,29 @@
 .guardian-pickup-button.guardian-at-gate{background:#e8f4ec;color:#236b3a;border:1px solid #b9ddc3}
 .guardian-at-gate-message{color:#236b3a;font-weight:600}
 @media(max-width:640px){.guardian-notification-button{font-size:12px;padding:8px 10px}}
+
+
+/* Destaque do botão quando o aluno já está na Portaria */
+.guardian-pickup-button.guardian-at-gate-pulse {
+  animation: guardian-at-gate-pulse 1.6s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes guardian-at-gate-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.38);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(22, 163, 74, 0);
+    filter: brightness(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guardian-pickup-button.guardian-at-gate-pulse {
+    animation: none;
+    outline: 3px solid rgba(22, 163, 74, 0.28);
+    outline-offset: 3px;
+  }
+}

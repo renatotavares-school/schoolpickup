@@ -394,6 +394,22 @@ const ccDigest = async (value:string, secret:string) => {
   const digest=await crypto.subtle.sign('HMAC',key,enc.encode(normalized));
   return new Uint8Array(digest);
 };
+const ccEncryptionKey = async (secret:string) => {
+  const material=await crypto.subtle.digest('SHA-256',enc.encode('school-pickup-cc-encryption-v1:'+secret));
+  return crypto.subtle.importKey('raw',material,{name:'AES-GCM'},false,['encrypt','decrypt']);
+};
+const encryptCC = async (value:string,secret:string):Promise<Uint8Array|null> => {
+  const normalized=value.trim();
+  if(!normalized)return null;
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await ccEncryptionKey(secret);
+  const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(normalized)));
+  const result=new Uint8Array(iv.length+cipher.length);result.set(iv);result.set(cipher,iv.length);return result;
+};
+const decryptCC = async (value:Uint8Array|null,secret:string):Promise<string|null> => {
+  if(!value||value.length<29)return null;
+  try {const key=await ccEncryptionKey(secret);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:value.slice(0,12)},key,value.slice(12));return new TextDecoder().decode(plain);} catch {return null;}
+};
 app.post('/v1/students/import',auth,role('admin'),async c=>{
   const cl=c.get('claims'),body=await c.req.json<any>(),items=body.students;
   if(!Array.isArray(items)||items.length>2000)return json(c,{error:'Envie uma lista de até 2000 alunos.'},400);

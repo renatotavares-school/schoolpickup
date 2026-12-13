@@ -502,7 +502,7 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
           ON CONFLICT DO NOTHING
           RETURNING 1
         ), authorized_input AS (
-          SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text,phone text)
+          SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text,cc_encrypted text,phone text)
         ), authorized_upsert AS (
           INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,cc_encrypted,phone)
           SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex'),decode(a.cc_encrypted,'hex'),a.phone

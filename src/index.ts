@@ -73,7 +73,29 @@ app.use('*',async(c,next)=>{
   const origin=c.env.APP_ORIGIN;
   return cors({origin:origin==='*'?'*':origin,allowMethods:['GET','POST','PATCH','DELETE','OPTIONS'],allowHeaders:['Content-Type','Authorization'],maxAge:86400})(c,next);
 });
+
 app.get('/health',c=>json(c,{ok:true,service:'school-pickup-api'}));
+// Public, read-only display: expose only the minimum student information needed at the school entrance.
+app.get('/v1/public/calls',async c=>{
+  const sql=db(c.env);
+  const rows=await sql.query(`SELECT
+      pr.id,
+      CASE
+        WHEN array_length(regexp_split_to_array(trim(s.full_name),'\\s+'),1)>1
+          THEN split_part(trim(s.full_name),' ',1)||' '||left(split_part(trim(s.full_name),' ',array_length(regexp_split_to_array(trim(s.full_name),'\\s+'),1)),1)||'.'
+        ELSE split_part(trim(s.full_name),' ',1)
+      END AS display_name,
+      s.school_year,s.class_name,pr.status,pr.requested_at,pr.at_gate_at
+    FROM school_pickup.pickup_requests pr
+    JOIN school_pickup.students s ON s.id=pr.student_id
+    JOIN school_pickup.schools sc ON sc.id=pr.school_id
+    WHERE sc.active=true AND pr.status IN ('announced','at_gate')
+      AND s.active=true
+    ORDER BY CASE WHEN pr.status='at_gate' THEN 0 ELSE 1 END,pr.requested_at ASC
+    LIMIT 50`);
+  return json(c,{calls:rows});
+});
+
 
 app.post('/v1/auth/register-guardian',async c=>{
   const body=await c.req.json<any>();

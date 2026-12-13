@@ -7,7 +7,8 @@ type User = { id: string; name: string; role: string; schoolId: string; email?: 
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };
 type GateUser = { id: string; full_name: string; email: string; phone?: string; active: boolean; created_at: string };
-type Contact = { id:string; full_name:string; phone?:string|null; roles:string; students:string|null };
+type Contact = { id:string; full_name:string; phone?:string|null; roles:string; students:string|null; student_ids:string[]; is_guardian:boolean; is_authorized:boolean };
+type ContactStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string};
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -373,7 +374,11 @@ function App() {
   const [gateUserBusy, setGateUserBusy] = useState(false);
   const [editingGateUser, setEditingGateUser] = useState<GateUser|null>(null);
   const [contacts,setContacts]=useState<Contact[]>([]);
+  const [contactStudents,setContactStudents]=useState<ContactStudent[]>([]);
   const [editingContact,setEditingContact]=useState<Contact|null>(null);
+  const [showContactForm,setShowContactForm]=useState(false);
+  const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'>('students');
+  const [contactForm,setContactForm]=useState({fullName:'',cc:'',phone:'',isGuardian:true,isAuthorized:false,studentIds:[] as string[]});
 
   const logout = useCallback(() => {
     sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
@@ -415,15 +420,21 @@ function App() {
 
 
   const loadContacts = useCallback(async(activeToken:string)=>{
-    try{const data=await request<{contacts:Contact[]}>('/v1/contacts',activeToken);setContacts(data.contacts||[]);}
+    try{const [data,studentData]=await Promise.all([request<{contacts:Contact[]}>('/v1/contacts',activeToken),request<{students:ContactStudent[]}>('/v1/contact-students',activeToken)]);setContacts(data.contacts||[]);setContactStudents(studentData.students||[]);}
     catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar os contactos.'});}
   },[]);
   useEffect(()=>{if(token&&user?.role==='admin')void loadContacts(token);},[token,user,loadContacts]);
-  async function saveContactPhone(e:FormEvent){
+  async function saveContact(e:FormEvent){
     e.preventDefault();if(!token||!editingContact)return;
-    try{await request('/v1/contacts/'+editingContact.id,token,{method:'PATCH',body:JSON.stringify({phone:editingContact.phone||''})});
-      setNotice({kind:'success',text:'Telemóvel de '+editingContact.full_name+' atualizado.'});setEditingContact(null);await loadContacts(token);
-    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível atualizar o contacto.'});}
+    try{await request('/v1/contacts/'+editingContact.id,token,{method:'PATCH',body:JSON.stringify({fullName:editingContact.full_name,phone:editingContact.phone||'',cc:(editingContact as any).cc||'',isGuardian:editingContact.is_guardian,isAuthorized:editingContact.is_authorized,studentIds:editingContact.student_ids})});
+      setNotice({kind:'success',text:'Dados e associações de '+editingContact.full_name+' atualizados.'});setEditingContact(null);await loadContacts(token);
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível atualizar a pessoa.'});}
+  }
+  async function createContact(e:FormEvent){
+    e.preventDefault();if(!token)return;
+    try{await request('/v1/contacts',token,{method:'POST',body:JSON.stringify(contactForm)});
+      setNotice({kind:'success',text:'Pessoa criada e associada aos alunos selecionados.'});setShowContactForm(false);setContactForm({fullName:'',cc:'',phone:'',isGuardian:true,isAuthorized:false,studentIds:[]});await loadContacts(token);
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível criar a pessoa.'});}
   }
 
   const filteredCount = students.length;
@@ -629,15 +640,16 @@ function App() {
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">GESTÃO</div>
-      <div className="nav-item active"><Users size={18}/> Alunos</div>
-      <div className="nav-item muted-nav"><BookOpen size={18}/> Administração <span className="soon">brevemente</span></div>
+      <button type="button" className={"nav-item "+(activeSection==="students"?"active":"")} onClick={()=>setActiveSection("students")}><GraduationCap size={18}/> Gestão de alunos</button>
+      <button type="button" className={"nav-item "+(activeSection==="gate"?"active":"")} onClick={()=>setActiveSection("gate")}><LogIn size={18}/> Utilizadores de Portaria</button>
+      <button type="button" className={"nav-item "+(activeSection==="contacts"?"active":"")} onClick={()=>setActiveSection("contacts")}><Users size={18}/> Encarregados e autorizados</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>Gestão de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':'Gestão de encarregados e autorizados'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-        <div className="stats-grid">
+        {activeSection==='students'&&<><div className="stats-grid">
           <div className="stat-card"><span>Total de alunos</span><strong>{filteredCount}</strong><small>Resultados da pesquisa atual</small></div>
           <div className="stat-card"><span>Dentro da escola</span><strong>{insideCount}</strong><small>Entre os resultados apresentados</small></div>
           <div className="stat-card"><span>Estado do serviço</span><strong className="service-state"><i/> Ligado</strong><small>API autenticada</small></div>
@@ -653,25 +665,26 @@ function App() {
             </tbody></table>
           </div>
           <div className="table-footer"><span>{students.length} registo(s)</span><span>Dados do Colégio do Sardão</span></div>
-        </section>
+        </section></>}
 
-        {user.role === 'admin' && <section className="panel gate-users-panel">
+        {user.role === 'admin' && activeSection==='gate' && <section className="panel gate-users-panel">
           <div className="panel-heading"><div><h2>Utilizadores da Portaria</h2><p>Cria e gere os acessos das funcionárias da portaria.</p></div><button className="primary" onClick={()=>setShowGateUser(true)}><Plus size={16}/> Novo utilizador</button></div>
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
             {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{gateUser.phone||'—'}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
         </section>}
-        {user.role==='admin'&&<section className="panel gate-users-panel">
-          <div className="panel-heading"><div><h2>Encarregados e pessoas autorizadas</h2><p>Contactos identificados pelo Cartão de Cidadão, agregados entre os vários alunos associados.</p></div><span className="school-pill">{contacts.length} pessoas</span></div>
+        {user.role==='admin'&&activeSection==='contacts'&&<section className="panel gate-users-panel">
+          <div className="panel-heading"><div><h2>Encarregados de educação e autorizados</h2><p>Gere os dados pessoais, perfis e associação de cada pessoa aos alunos.</p></div><button className="primary" onClick={()=>setShowContactForm(true)}><Plus size={16}/> Nova pessoa</button></div>
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Alunos associados</th><th>Telemóvel</th><th>Ação</th></tr></thead><tbody>
-            {contacts.length?contacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{contact.phone||'—'}</td><td><button className="secondary small-action" onClick={()=>setEditingContact(contact)}>Editar telemóvel</button></td></tr>):<tr><td colSpan={5} className="empty">Ainda não existem contactos importados com Cartão de Cidadão.</td></tr>}
+            {contacts.length?contacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{contact.phone||'—'}</td><td><button className="secondary small-action" onClick={()=>setEditingContact({...contact,cc:''} as any)}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">Ainda não existem pessoas registadas.</td></tr>}
           </tbody></table></div>
         </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>
     </main>
 
-    {editingContact&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingContact(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">CONTACTO</p><h2>Editar pessoa</h2></div><button className="icon-button" onClick={()=>setEditingContact(null)}><X size={19}/></button></div><form onSubmit={saveContactPhone} className="student-form"><label>Nome<input value={editingContact.full_name} disabled/></label><label>Perfil<input value={editingContact.roles} disabled/></label><label>Alunos associados<input value={editingContact.students||'—'} disabled/></label><label>Telemóvel<input type="tel" value={(editingContact.phone||'').replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setEditingContact({...editingContact,phone:e.target.value.replace(/\D/g, '').slice(0,9)})} placeholder="9xx xxx xxx" required/></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditingContact(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
+    {editingContact&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingContact(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">CONTACTO</p><h2>Editar pessoa</h2></div><button className="icon-button" onClick={()=>setEditingContact(null)}><X size={19}/></button></div><form onSubmit={saveContact} className="student-form"><label>Nome completo<input value={editingContact.full_name} onChange={e=>setEditingContact({...editingContact,full_name:e.target.value})} required/></label><label>Cartão de Cidadão (opcional para alteração)<input value={(editingContact as any).cc||''} onChange={e=>setEditingContact({...editingContact,cc:e.target.value} as any)} placeholder="Deixar vazio para manter o atual"/></label><label>Telemóvel<input type="tel" value={(editingContact.phone||'').replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setEditingContact({...editingContact,phone:e.target.value.replace(/\D/g, '').slice(0,9)})} placeholder="9xx xxx xxx"/></label><div className="form-row"><label className="check-field"><input type="checkbox" checked={editingContact.is_guardian} onChange={e=>setEditingContact({...editingContact,is_guardian:e.target.checked})}/> Encarregado de educação</label><label className="check-field"><input type="checkbox" checked={editingContact.is_authorized} onChange={e=>setEditingContact({...editingContact,is_authorized:e.target.checked})}/> Pessoa autorizada</label></div><label>Alunos associados<select multiple value={editingContact.student_ids||[]} onChange={e=>setEditingContact({...editingContact,student_ids:Array.from(e.target.selectedOptions).map(o=>o.value)})}>{contactStudents.map(s=><option key={s.id} value={s.id}>{s.student_number} — {s.full_name} ({s.school_year} {s.class_name})</option>)}</select><small className="field-hint">Usa Ctrl (Windows) ou Cmd (Mac) para selecionar vários alunos.</small></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditingContact(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
+    {showContactForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowContactForm(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar encarregado / autorizado</h2></div><button className="icon-button" onClick={()=>setShowContactForm(false)}><X size={19}/></button></div><form onSubmit={createContact} className="student-form"><label>Nome completo<input value={contactForm.fullName} onChange={e=>setContactForm({...contactForm,fullName:e.target.value})} required/></label><label>Cartão de Cidadão<input value={contactForm.cc} onChange={e=>setContactForm({...contactForm,cc:e.target.value})} required/></label><label>Telemóvel<input type="tel" value={contactForm.phone.replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setContactForm({...contactForm,phone:e.target.value.replace(/\D/g, '').slice(0,9)})} placeholder="9xx xxx xxx"/></label><div className="form-row"><label className="check-field"><input type="checkbox" checked={contactForm.isGuardian} onChange={e=>setContactForm({...contactForm,isGuardian:e.target.checked})}/> Encarregado de educação</label><label className="check-field"><input type="checkbox" checked={contactForm.isAuthorized} onChange={e=>setContactForm({...contactForm,isAuthorized:e.target.checked})}/> Pessoa autorizada</label></div><label>Alunos associados<select multiple value={contactForm.studentIds} onChange={e=>setContactForm({...contactForm,studentIds:Array.from(e.target.selectedOptions).map(o=>o.value)})}>{contactStudents.map(s=><option key={s.id} value={s.id}>{s.student_number} — {s.full_name} ({s.school_year} {s.class_name})</option>)}</select><small className="field-hint">Seleciona os alunos relacionados com esta pessoa.</small></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowContactForm(false)}>Cancelar</button><button className="primary"><Plus size={16}/> Criar pessoa</button></div></form></section></div>}
     {showGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowGateUser(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO ACESSO</p><h2>Criar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setShowGateUser(false)}><X size={19}/></button></div><form onSubmit={createGateUser} className="student-form">
       <label>Nome completo<input value={gateUserForm.fullName} onChange={e=>setGateUserForm({...gateUserForm,fullName:e.target.value})} required /></label>
       <label>Email<input type="email" autoComplete="off" value={gateUserForm.email} onChange={e=>setGateUserForm({...gateUserForm,email:e.target.value})} required /></label>

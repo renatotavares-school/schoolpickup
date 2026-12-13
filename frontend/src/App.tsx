@@ -731,7 +731,8 @@ function App() {
     finally { if (fileRef.current) fileRef.current.value=''; }
   }
 
-  if (window.location.pathname.replace(/\\/$/,'') === '/chamadas') return <PublicCallsDisplay />;\n  if (!token || !user) return <Login onLogin={handleLogin} />;
+  if (window.location.pathname.replace(/\/$/,'') === '/chamadas') return <PublicCallsDisplay />;
+  if (!token || !user) return <Login onLogin={handleLogin} />;
   if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
   if (user.role === 'guardian') return <GuardianDashboard token={token} user={user} logout={logout} />;
 

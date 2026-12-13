@@ -231,7 +231,6 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
       await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=ANY($1::uuid[])',[guardianRows.map((x:any)=>x.id)]);
       await sql.query('DELETE FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);
     }
-    const authorizedRows=await sql.query('SELECT id,student_id,user_id FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);
     if(isAuthorized){
       if(authorizedRows.length){
         await sql.query(`UPDATE school_pickup.authorized_pickup_people SET full_name=$3,phone=$4,cc_lookup_hmac=$5,
@@ -419,7 +418,7 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
         ), guardian_upsert AS (
           INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone)
           SELECT $1,g.full_name,decode(g.cc_hash,'hex'),g.phone FROM guardian_input g
-          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone)
+          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone),active=true
           RETURNING id,cc_lookup_hmac
         ), guardian_links AS (
           INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)

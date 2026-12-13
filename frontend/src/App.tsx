@@ -10,6 +10,8 @@ type GateUser = { id: string; full_name: string; email: string; phone?: string; 
 type Contact = { id:string; full_name:string; phone?:string|null; roles:string; students:string|null; student_ids:string[]; is_guardian:boolean; is_authorized:boolean };
 type ContactStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string};
 
+function formatPhoneDisplay(value?: string | null) { return value ? value.replace(/^\+351/, '').replace(/^\+/, '') : '—'; }
+
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
     ...init,
@@ -670,13 +672,13 @@ function App() {
         {user.role === 'admin' && activeSection==='gate' && <section className="panel gate-users-panel">
           <div className="panel-heading"><div><h2>Utilizadores da Portaria</h2><p>Cria e gere os acessos das funcionárias da portaria.</p></div><button className="primary" onClick={()=>setShowGateUser(true)}><Plus size={16}/> Novo utilizador</button></div>
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
-            {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{gateUser.phone||'—'}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
+            {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{formatPhoneDisplay(gateUser.phone)}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
         </section>}
         {user.role==='admin'&&activeSection==='contacts'&&<section className="panel gate-users-panel">
           <div className="panel-heading"><div><h2>Encarregados de educação e autorizados</h2><p>Gere os dados pessoais, perfis e associação de cada pessoa aos alunos.</p></div><button className="primary" onClick={()=>setShowContactForm(true)}><Plus size={16}/> Nova pessoa</button></div>
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Alunos associados</th><th>Telemóvel</th><th>Ação</th></tr></thead><tbody>
-            {contacts.length?contacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{contact.phone||'—'}</td><td><button className="secondary small-action" onClick={()=>setEditingContact({...contact,cc:''} as any)}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">Ainda não existem pessoas registadas.</td></tr>}
+            {contacts.length?contacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{formatPhoneDisplay(contact.phone)}</td><td><button className="secondary small-action" onClick={()=>setEditingContact({...contact,cc:''} as any)}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">Ainda não existem pessoas registadas.</td></tr>}
           </tbody></table></div>
         </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>

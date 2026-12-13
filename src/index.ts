@@ -120,7 +120,7 @@ app.post('/v1/auth/login',async c=>{
   if(!login||!password)return json(c,{error:'Email ou telemóvel e password obrigatórios.'},400);
   const phone=normalizePhone(login);
   const sql=db(c.env);
-  const rows=await sql.query(`SELECT u.id,u.full_name,u.role,m.school_id,pc.password_salt,pc.password_hash
+  const rows=await sql.query(`SELECT u.id,u.full_name,u.role,u.email,u.phone,m.school_id,pc.password_salt,pc.password_hash
     FROM school_pickup.app_users u
     JOIN school_pickup.password_credentials pc ON pc.user_id=u.id
     JOIN school_pickup.school_memberships m ON m.user_id=u.id
@@ -225,7 +225,8 @@ app.patch('/v1/users/:id',auth,role('admin'),async c=>{
       SELECT 1 FROM school_pickup.school_memberships m WHERE m.user_id=u.id AND m.school_id=$2
     ) RETURNING u.id,u.full_name,u.email,u.phone,u.active,u.created_at`,[id,cl.school,b.active===undefined?null:active,phone]);
   if(!rows.length)return json(c,{error:'Utilizador de Portaria não encontrado.'},404);
-  await audit(sql,cl.school,cl.sub,active?'gate_user.activated':'gate_user.deactivated','app_user',id,{email:rows[0].email});
+  const action=b.active===undefined?'gate_user.updated':active?'gate_user.activated':'gate_user.deactivated';
+  await audit(sql,cl.school,cl.sub,action,'app_user',id,{email:rows[0].email});
   return json(c,{user:rows[0]});
 });
 

@@ -150,3 +150,14 @@
 .student-suggestion span{font-size:13px;font-weight:600}
 .student-suggestion small{font-size:11px;color:#7a8da5}
 .student-no-suggestions{margin:0;padding:12px;color:#7a8da5;font-size:12px}
+
+/* Improve readability and prevent clipping of student autocomplete */
+.association-add{grid-template-columns:minmax(0,1fr) minmax(150px,190px) auto;align-items:start}
+.association-add .student-autocomplete{grid-column:1/-1}
+.student-suggestions{position:static;z-index:auto;display:block;width:100%;max-height:210px;overflow-y:auto;margin-top:5px;background:#fff;border:1px solid #cbd8e7;border-radius:9px;box-shadow:0 3px 10px rgba(27,48,75,.08)}
+.student-suggestion{grid-template-columns:90px minmax(0,1fr);grid-template-rows:auto auto;min-height:54px;padding:9px 12px;color:#243b58}
+.student-suggestion strong{color:#245f9f;font-size:13px}
+.student-suggestion span{color:#243b58;font-size:13px}
+.student-suggestion small{color:#647b96;font-size:12px}
+.student-no-suggestions{color:#647b96}
+@media(max-width:640px){.association-add{grid-template-columns:1fr}.association-add .student-autocomplete{grid-column:1}.student-suggestions{max-height:180px}}

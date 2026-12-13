@@ -81,7 +81,8 @@ app.post('/v1/auth/register-guardian',async c=>{
   const email=String(body.email??'').trim().toLowerCase();
   const password=String(body.password??'');
   const cc=String(body.cc??'').trim();
-  if(!fullName||!email||!password||!cc)return json(c,{error:'Nome, email, password e Cartão de Cidadão são obrigatórios.'},400);
+  const phone=normalizePhone(String(body.phone??''));
+  if(!fullName||!email||!password||!cc||!phone)return json(c,{error:'Nome, email, telemóvel, password e Cartão de Cidadão são obrigatórios.'},400);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'O registo ainda não está configurado.'},503);
@@ -93,17 +94,17 @@ app.post('/v1/auth/register-guardian',async c=>{
   const schoolIds=[...new Set(matches.map((m:any)=>m.school_id))];
   if(schoolIds.length!==1)return json(c,{error:'Os dados estão associados a mais do que uma escola. Contacta a secretaria.'},409);
   const schoolId=schoolIds[0];
-  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) LIMIT 1',[email]);
-  if(duplicate.length)return json(c,{error:'Já existe uma conta com este email. Inicia sessão ou contacta a escola.'},409);
+  const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) OR phone=$2 LIMIT 1',[email,phone]);
+  if(duplicate.length)return json(c,{error:'Já existe uma conta com este email ou telemóvel. Inicia sessão ou contacta a escola.'},409);
   const credentials=await hashPassword(password);
   try{
-    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role)
-      VALUES($1,$1,$2,'guardian') RETURNING id,full_name,email,role`,[email,fullName]);
+    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,phone,full_name,role)
+      VALUES($1,$1,$2,$3,'guardian') RETURNING id,full_name,email,phone,role`,[email,phone,fullName]);
     const user=created[0];
     await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user.id,credentials.salt,credentials.hash]);
     await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[schoolId,user.id]);
-    await sql.query('UPDATE school_pickup.guardians SET user_id=$1 WHERE cc_lookup_hmac=$2 AND school_id=$3',[user.id,hash,schoolId]);
-    await sql.query('UPDATE school_pickup.authorized_pickup_people SET user_id=$1 WHERE cc_lookup_hmac=$2 AND school_id=$3 AND active=true',[user.id,hash,schoolId]);
+    await sql.query('UPDATE school_pickup.guardians SET user_id=$1,phone=$4 WHERE cc_lookup_hmac=$2 AND school_id=$3',[user.id,hash,schoolId,phone]);
+    await sql.query('UPDATE school_pickup.authorized_pickup_people SET user_id=$1,phone=$4 WHERE cc_lookup_hmac=$2 AND school_id=$3 AND active=true',[user.id,hash,schoolId,phone]);
     await audit(sql,schoolId,user.id,'guardian.self_registered','app_user',user.id,{email,matchedGuardianRecords:guardianMatches.length,matchedAuthorizedRecords:authorizedMatches.length});
     const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
     const claims:Claims={sub:user.id,school:schoolId,role:'guardian',exp:Math.floor(Date.now()/1000)+ttl};
@@ -114,14 +115,16 @@ app.post('/v1/auth/register-guardian',async c=>{
   }
 });
 app.post('/v1/auth/login',async c=>{
-  const {email,password}=await c.req.json<any>();
-  if(!email||!password)return json(c,{error:'Email e password obrigatórios.'},400);
+  const {identifier,password}=await c.req.json<any>();
+  const login=String(identifier??'').trim();
+  if(!login||!password)return json(c,{error:'Email ou telemóvel e password obrigatórios.'},400);
+  const phone=normalizePhone(login);
   const sql=db(c.env);
   const rows=await sql.query(`SELECT u.id,u.full_name,u.role,m.school_id,pc.password_salt,pc.password_hash
     FROM school_pickup.app_users u
     JOIN school_pickup.password_credentials pc ON pc.user_id=u.id
     JOIN school_pickup.school_memberships m ON m.user_id=u.id
-    WHERE lower(u.email)=lower($1) AND u.active=true LIMIT 1`,[email]);
+    WHERE (lower(u.email)=lower($1) OR ($2::text IS NOT NULL AND u.phone=$2)) AND u.active=true LIMIT 1`,[login,phone]);
   if(!rows.length||!await verifyPassword(password,rows[0].password_salt,rows[0].password_hash))return json(c,{error:'Credenciais inválidas.'},401);
   const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
   const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
@@ -140,8 +143,8 @@ app.get('/v1/users',auth,role('admin'),async c=>{
 });
 app.post('/v1/users',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>();
-  const fullName=String(b.fullName??'').trim(),email=String(b.email??'').trim().toLowerCase(),password=String(b.password??'');
-  if(!fullName||!email||!password)return json(c,{error:'Nome, email e password são obrigatórios.'},400);
+  const fullName=String(b.fullName??'').trim(),email=String(b.email??'').trim().toLowerCase(),phone=normalizePhone(String(b.phone??'')),password=String(b.password??'');
+  if(!fullName||!email||!phone||!password)return json(c,{error:'Nome, email, telemóvel e password são obrigatórios.'},400);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(c,{error:'Indica um endereço de email válido.'},400);
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   const sql=db(c.env);
@@ -149,8 +152,8 @@ app.post('/v1/users',auth,role('admin'),async c=>{
   if(duplicate.length)return json(c,{error:'Já existe um utilizador com este email.'},409);
   const credentials=await hashPassword(password);
   try{
-    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,full_name,role)
-      VALUES($1,$1,$2,'gate') RETURNING id,full_name,email,active,created_at`,[email,fullName]);
+    const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,phone,full_name,role)
+      VALUES($1,$1,$2,$3,'gate') RETURNING id,full_name,email,phone,active,created_at`,[email,phone,fullName]);
     const user=created[0];
     await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user.id,credentials.salt,credentials.hash]);
     await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[cl.school,user.id]);
@@ -164,10 +167,12 @@ app.post('/v1/users',auth,role('admin'),async c=>{
 app.patch('/v1/users/:id',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),id=c.req.param('id');
   const active=Boolean(b.active);
-  const rows=await sql.query(`UPDATE school_pickup.app_users u SET active=$3
+  const phone=b.phone===undefined?null:normalizePhone(String(b.phone));
+  if(b.phone!==undefined&&!phone)return json(c,{error:'Indica um número de telemóvel válido.'},400);
+  const rows=await sql.query(`UPDATE school_pickup.app_users u SET active=COALESCE($3,u.active),phone=COALESCE($4,u.phone)
     WHERE u.id=$1 AND u.role='gate' AND EXISTS(
       SELECT 1 FROM school_pickup.school_memberships m WHERE m.user_id=u.id AND m.school_id=$2
-    ) RETURNING u.id,u.full_name,u.email,u.active,u.created_at`,[id,cl.school,active]);
+    ) RETURNING u.id,u.full_name,u.email,u.phone,u.active,u.created_at`,[id,cl.school,b.active===undefined?null:active,phone]);
   if(!rows.length)return json(c,{error:'Utilizador de Portaria não encontrado.'},404);
   await audit(sql,cl.school,cl.sub,active?'gate_user.activated':'gate_user.deactivated','app_user',id,{email:rows[0].email});
   return json(c,{user:rows[0]});
@@ -238,6 +243,7 @@ app.delete('/v1/students/:id',auth,role('admin'),async c=>{
   return json(c,{deleted:true});
 });
 
+const normalizePhone = (value:string) => { let digits=value.replace(/[^0-9]/g,''); if(digits.startsWith('00'))digits=digits.slice(2); if(digits.length===9&&digits.startsWith('9'))digits='351'+digits; return digits.length>=8&&digits.length<=15?'+'+digits:null; };
 const ccDigest = async (value:string, secret:string) => {
   const normalized=value.replace(/[^0-9A-Za-z]/g,'').toUpperCase();
   if(!normalized) return null;
@@ -261,13 +267,13 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
       for(const person of (Array.isArray(s.guardians)?s.guardians:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        if(hash)guardianRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash)});
+        if(hash)guardianRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),phone:normalizePhone(String(person.phone??''))});
       }
       const authorizedRecords=[];
       for(const person of (Array.isArray(s.authorizedPeople)?s.authorizedPeople:[])){
         if(!person.cc||!person.name)continue;
         const hash=await ccDigest(String(person.cc),c.env.CC_LOOKUP_SECRET);
-        if(hash)authorizedRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash)});
+        if(hash)authorizedRecords.push({full_name:String(person.name).trim(),cc_hash:toHex(hash),phone:normalizePhone(String(person.phone??''))});
       }
       // One Neon HTTP query per student: upsert student, guardians, links and authorized people.
       // This avoids exhausting the Cloudflare Worker subrequest budget with per-record SQL calls.
@@ -280,11 +286,11 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
             cc_lookup_hmac=COALESCE(EXCLUDED.cc_lookup_hmac,school_pickup.students.cc_lookup_hmac),updated_at=now()
           RETURNING id,(xmax=0) AS inserted
         ), guardian_input AS (
-          SELECT * FROM jsonb_to_recordset($7::jsonb) AS x(full_name text,cc_hash text)
+          SELECT * FROM jsonb_to_recordset($7::jsonb) AS x(full_name text,cc_hash text,phone text)
         ), guardian_upsert AS (
-          INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac)
-          SELECT $1,g.full_name,decode(g.cc_hash,'hex') FROM guardian_input g
-          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name
+          INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone)
+          SELECT $1,g.full_name,decode(g.cc_hash,'hex'),g.phone FROM guardian_input g
+          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone)
           RETURNING id,cc_lookup_hmac
         ), guardian_links AS (
           INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)
@@ -293,10 +299,10 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
           ON CONFLICT DO NOTHING
           RETURNING 1
         ), authorized_input AS (
-          SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text)
+          SELECT * FROM jsonb_to_recordset($8::jsonb) AS x(full_name text,cc_hash text,phone text)
         ), authorized_upsert AS (
-          INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac)
-          SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex')
+          INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,phone)
+          SELECT $1,st.id,a.full_name,decode(a.cc_hash,'hex'),a.phone
           FROM student_upsert st CROSS JOIN authorized_input a
           ON CONFLICT DO NOTHING
           RETURNING 1

@@ -277,3 +277,61 @@
   color:#946200!important;
   border:1px solid #f2d27b!important;
 }
+
+
+/* Terminal da Portaria: alterações exclusivas para smartphones.
+   O layout desktop/tablet mantém a apresentação original em tabela. */
+.gate-mobile-students,.gate-mobile-queue{display:none}
+@media(max-width:650px){
+ .app-shell:has(.gate-panel){display:block;min-height:100dvh;background:#f3f6fa}
+ .app-shell:has(.gate-panel)>.sidebar{position:sticky;top:0;z-index:20;width:100%;height:auto;min-height:58px;padding:9px 14px;display:flex;flex-direction:row;align-items:center}
+ .app-shell:has(.gate-panel) .sidebar-brand{padding:0;flex:1}
+ .app-shell:has(.gate-panel) .sidebar-brand span,.app-shell:has(.gate-panel) .nav-label,.app-shell:has(.gate-panel) .nav-item{display:none}
+ .app-shell:has(.gate-panel) .sidebar-bottom{padding:0;border:0;gap:8px}
+ .app-shell:has(.gate-panel) .sidebar-bottom .avatar,.app-shell:has(.gate-panel) .sidebar-bottom .user-meta{display:none}
+ .app-shell:has(.gate-panel) .main-area{margin:0;padding:0 0 calc(18px + env(safe-area-inset-bottom))}
+ .app-shell:has(.gate-panel) .topbar{height:auto;min-height:0;padding:15px 14px;align-items:flex-start;gap:8px}
+ .app-shell:has(.gate-panel) .topbar h1{font-size:21px}
+ .app-shell:has(.gate-panel) .topbar .eyebrow{font-size:9px}
+ .app-shell:has(.gate-panel) .top-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+ .app-shell:has(.gate-panel) .school-pill{display:none}
+ .app-shell:has(.gate-panel) .content{padding:12px 12px 24px}
+ .gate-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+ .gate-stats .stat-card{padding:11px 12px;min-height:82px}
+ .gate-stats .stat-card span{font-size:10px}
+ .gate-stats .stat-card strong{font-size:22px}
+ .gate-stats .stat-card small{font-size:9px}
+ .gate-stats .stat-card:last-child{grid-column:1/-1}
+ .gate-panel{padding:15px 12px;margin-bottom:12px;border-radius:14px}
+ .gate-panel .panel-heading h2{font-size:17px}
+ .gate-panel .panel-heading p{font-size:11px;line-height:1.4}
+ .gate-search{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .gate-search .search-box{grid-column:1/-1;min-width:0}
+ .gate-search .search-box input{height:50px;font-size:16px}
+ .gate-search>button{min-height:46px;justify-content:center}
+ .gate-mobile-students,.gate-mobile-queue{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+ .gate-mobile-card{padding:14px;background:#fff;border:1px solid #e0e8f0;border-radius:13px;box-shadow:0 3px 12px #17365b0a}
+ .gate-mobile-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+ .gate-mobile-card-head>strong{font-size:15px;line-height:1.35;color:#203b55}
+ .gate-mobile-card-head>span{flex:0 0 auto;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:750}
+ .gate-mobile-card-head>span.present,.gate-mobile-card-head>span.queue-status-at-gate{background:#e2f5ec;color:#08734d}
+ .gate-mobile-card-head>span.absent,.gate-mobile-card-head>span.queue-status-pending{background:#eef1f4;color:#667085}
+ .gate-mobile-card-head>span.queue-status-announced{background:#fff4d6;color:#946200}
+ .gate-mobile-card p{margin:7px 0 12px;font-size:11px;color:#71849a}
+ .gate-mobile-card>small{font-size:10px;color:#8293a4}
+ .gate-mobile-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+ .gate-mobile-actions button{min-height:48px;padding:9px 8px;font-size:12px;justify-content:center}
+ .gate-mobile-actions button:only-child{grid-column:1/-1}
+ .gate-mobile-empty{padding:22px 12px;text-align:center;color:#8293a4;font-size:12px;background:#fff;border-radius:12px}
+ .app-shell:has(.gate-panel) .table-wrap{display:none}
+ .gate-pagination{font-size:10px}
+ .quick-student-modal,.exit-confirm-modal{width:min(100%,520px);max-height:90dvh;overflow-y:auto;padding:20px 16px}
+ .quick-student-details{grid-template-columns:1fr 1fr;gap:13px;margin:12px 0 20px}
+ .quick-student-actions{display:grid;grid-template-columns:1fr;gap:9px}
+ .quick-student-actions button{min-height:54px;font-size:14px}
+ .pickup-person-select{padding:13px;margin:14px 0}
+ .pickup-person-select select{min-height:54px;font-size:16px}
+ .modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .modal-actions button{min-height:50px;font-size:13px}
+ .pickup-person-confirm>span{font-size:20px}
+}

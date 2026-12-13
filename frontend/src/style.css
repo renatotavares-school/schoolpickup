@@ -387,3 +387,11 @@
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
 }
+
+
+/* Leitor QR da Portaria */
+.gate-qr-button{white-space:nowrap;}
+.gate-qr-reader{width:100%;max-width:420px;margin:12px auto;overflow:hidden;border-radius:12px;}
+.gate-qr-reader video{width:100%!important;border-radius:12px;}
+.qr-scanner-modal{width:min(520px,calc(100vw - 32px));}
+@media(max-width:640px){.gate-search{flex-wrap:wrap}.gate-qr-button{width:100%;justify-content:center}.gate-qr-reader{max-width:100%;}}

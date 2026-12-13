@@ -106,3 +106,7 @@
  .guardian-student-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .guardian-content{padding:24px 20px 35px}
 }
+
+.guardian-pickup-pending{background:#eaf7f0!important;border-color:#cdebdc!important;color:#18764f!important;cursor:not-allowed!important;opacity:1!important}
+.guardian-pickup-status{font-size:11px;line-height:1.45;color:#56816d;margin:9px 2px 0}
+@media(max-width:650px){.guardian-pickup-status{font-size:10px;margin-top:8px}}

@@ -5,6 +5,7 @@ import './style.css';
 type Role = 'admin'|'gate'|'guardian';
 type User = {id:string;name:string;role:Role;email?:string};
 type Student = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;active?:boolean;is_inside?:boolean};
+type PickupPerson = {id:string;type:'guardian'|'authorized';full_name:string;cc?:string};
 const DEFAULT_API = 'https://schoolpickup.renato-tavares.workers.dev';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let token = localStorage.getItem('sp_token') || sessionStorage.getItem('sp_token') || '';
@@ -96,17 +97,34 @@ function viewStudent(id:string){
     <div><div class="muted">Presença</div><strong>${s.is_inside?'Na escola':'Sem entrada registada'}</strong></div>
    </div>
    <div class="divider"></div>
-   <div><h2 class="section-title">QR Code do aluno</h2><p class="hint">Este código é pessoal, permanece associado ao registo do aluno e só pode ser utilizado para registar a entrada na escola. Não permite registar a saída.</p>
-    <div class="actions"><button id="showStudentQr" ${s.active===false?'disabled':''}>Mostrar / imprimir QR Code</button><button class="secondary" id="editStudent">Editar dados</button></div>
-    ${s.active===false?'<p class="hint">Para consultar o QR Code, primeiro ative o registo do aluno.</p>':''}
-   </div>
+   <div class="stack"><h2 class="section-title">Encarregados de educação e autorizados</h2><div id="pickupPeople" class="stack"><p class="hint">A carregar contactos…</p></div></div>
+   <div class="divider"></div>
+   <div class="stack"><h2 class="section-title">QR Code de entrada</h2><p class="hint">Criado automaticamente e associado a este aluno. Só permite registar a entrada na escola.</p><div id="studentQr" class="qr-inline"><p class="hint">A carregar QR Code…</p></div></div>
+   <div class="actions"><button class="secondary" id="editStudent">Editar dados</button></div>
    <div class="actions"><button class="${s.active===false?'':'danger'}" id="toggleStudent">${s.active===false?'Reativar aluno':'Desativar aluno'}</button></div>
   </section>
  </section>`;
  document.querySelector('#backStudents')!.addEventListener('click',renderStudents);
- document.querySelector('#showStudentQr')?.addEventListener('click',()=>showQr(s.id));
+ loadStudentDetails(s);
  document.querySelector('#editStudent')!.addEventListener('click',()=>studentForm(s));
  document.querySelector('#toggleStudent')!.addEventListener('click',async()=>{const next=s.active===false;const action=next?'reativar':'desativar';if(!confirm('Pretende '+action+' este aluno?'))return;try{await api('/v1/students/'+s.id,'PATCH',{active:next});await loadStudents();viewStudent(s.id)}catch(err){alert((err as Error).message)}});
+}
+async function loadStudentDetails(s:Student){
+ const people=document.querySelector<HTMLDivElement>('#pickupPeople');
+ const qr=document.querySelector<HTMLDivElement>('#studentQr');
+ if(!people||!qr)return;
+ try{
+  const result=await api<{people:PickupPerson[]}>(`/v1/students/${s.id}/pickup-people`);
+  people.innerHTML=result.people.length?result.people.map(p=>`<article class="student-card"><div><strong>${esc(p.full_name)}</strong><div class="student-meta">${p.type==='guardian'?'Encarregado de Educação':'Pessoa autorizada'}</div></div></article>`).join(''):'<p class="hint">Não existem encarregados ou pessoas autorizadas associados.</p>';
+ }catch(err){people.innerHTML='<p class="hint">Não foi possível carregar os contactos: '+esc((err as Error).message)+'</p>'}
+ if(s.active===false){qr.innerHTML='<p class="hint">Aluno inativo. Reative-o para consultar ou criar o QR Code.</p>';return}
+ try{
+  const data=await api<{qrPayload:string}>(`/v1/students/${s.id}/qr`);
+  qr.innerHTML='<div class="qr-holder"><canvas id="studentQrCanvas"></canvas></div><div class="actions"><button class="secondary" id="printStudentQr">Imprimir QR Code</button><button class="danger" id="renewStudentQr">Apagar e criar novo</button></div><p class="hint">Ao substituir, o código anterior deixa imediatamente de ser válido.</p>';
+  await QRCode.toCanvas(qr.querySelector('#studentQrCanvas') as HTMLCanvasElement,data.qrPayload,{width:220,margin:1,errorCorrectionLevel:'H'});
+  qr.querySelector('#printStudentQr')!.addEventListener('click',()=>{const w=window.open('','_blank');if(!w)return;const canvas=qr.querySelector('canvas')!;w.document.write('<title>QR Code - School Pickup</title><h2>'+esc(s.full_name)+'</h2><p>N.º '+esc(s.student_number)+' · '+esc(s.school_year)+' · '+esc(s.class_name)+'</p><img src="'+canvas.toDataURL()+'" /><p>QR Code exclusivo para registo de entrada.</p>');w.document.close();w.print()});
+  qr.querySelector('#renewStudentQr')!.addEventListener('click',async()=>{if(!confirm('O QR Code atual será apagado e deixará de funcionar. Criar um novo?'))return;try{await api(`/v1/students/${s.id}/qr/renew`,'POST',{});await loadStudentDetails(s)}catch(err){alert((err as Error).message)}});
+ }catch(err){qr.innerHTML='<p class="hint">Não foi possível criar/consultar o QR Code: '+esc((err as Error).message)+'</p>'}
 }
 async function showQr(id:string){
  try{

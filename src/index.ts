@@ -137,7 +137,7 @@ app.post('/v1/auth/register-guardian',async c=>{
   }
 });
 app.post('/v1/auth/login',async c=>{
-  const {identifier,password}=await c.req.json<any>();
+  const {identifier,password,rememberMe}=await c.req.json<any>();
   const login=String(identifier??'').trim();
   if(!login||!password)return json(c,{error:'Email ou telemóvel e password obrigatórios.'},400);
   const phone=normalizePhone(login);
@@ -148,7 +148,10 @@ app.post('/v1/auth/login',async c=>{
     JOIN school_pickup.school_memberships m ON m.user_id=u.id
     WHERE (lower(u.email)=lower($1) OR ($2::text IS NOT NULL AND u.phone=$2)) AND u.active=true LIMIT 1`,[login,phone]);
   if(!rows.length||!await verifyPassword(password,rows[0].password_salt,rows[0].password_hash))return json(c,{error:'Credenciais inválidas.'},401);
-  const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
+  // Guardian sessions may persist for 30 days when explicitly requested on a trusted device.
+  const ttl=rows[0].role==='guardian'&&rememberMe===true
+    ? 30*24*60*60
+    : Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
   const claims:Claims={sub:rows[0].id,school:rows[0].school_id,role:rows[0].role,exp:Math.floor(Date.now()/1000)+ttl};
   return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:rows[0].id,name:rows[0].full_name,role:rows[0].role,schoolId:rows[0].school_id,email:rows[0].email,phone:rows[0].phone||''}});
 });

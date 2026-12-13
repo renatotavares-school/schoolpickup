@@ -120,3 +120,5 @@
 
 .profile-settings-button{white-space:nowrap;gap:7px;}
 @media(max-width:720px){.profile-settings-button{font-size:12px;padding:8px 10px;}.guardian-topbar .top-actions{flex-wrap:wrap;justify-content:flex-start;}}
+
+.sidebar button.nav-item{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit;color:#c1d0dd}.sidebar button.nav-item.active{background:#1b496a;color:#fff}.student-form select[multiple]{min-height:150px;padding:10px;border:1px solid #d5e0e9;border-radius:9px;background:#fff;color:#20384d}.student-form .check-field{display:flex;align-items:center;gap:8px;font-size:13px}.student-form .check-field input{width:auto}

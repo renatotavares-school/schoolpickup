@@ -395,6 +395,7 @@ app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{
  const calls=[];
  for(const studentId of studentIds){
   const student=rows.find((r:any)=>r.student_id===studentId);
+  if(!student)throw new Error('Aluno não encontrado na autorização temporária.');
   const created=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source,status,pickup_authorization_id,pickup_person_name,pickup_person_cc_encrypted,pickup_person_role,announced_count,last_announced_at) VALUES($1,$2,$3,'third_party_qr','announced',$4,$5,$6,'authorized',1,now()) RETURNING id`,[cl.school,studentId,cl.sub,rows[0].id,rows[0].full_name,rows[0].cc_encrypted]);
   await audit(sql,cl.school,cl.sub,'pickup.announced_by_temporary_qr','pickup_request',created[0].id,{authorizationId:rows[0].id,studentId});
   calls.push({id:created[0].id,student:{id:studentId,full_name:student.student_name,student_number:student.student_number,school_year:student.school_year,class_name:student.class_name}});

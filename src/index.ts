@@ -372,7 +372,7 @@ app.get('/v1/temporary-authorizations/public/:token',async c=>{
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Esta autorização não existe ou foi revogada.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
- if(authorizedDate!==today)return json(c,{error:authorizedDate<today?'Esta autorização já expirou.':'Este QR Code só estará disponível na data autorizada ('+authorizedDate+').' },410);
+ if(authorizedDate<today)return json(c,{error:'Esta autorização já expirou.'},410);
  return json(c,{authorization:{fullName:rows[0].full_name,authorizedDate,students:rows.map((r:any)=>({id:r.student_id,full_name:r.student_name,school_year:r.school_year,class_name:r.class_name}))},qrPayload:'TP1.'+token});
 });
 app.post('/v1/attendance/temporary-qr-call',auth,role('admin','gate'),async c=>{

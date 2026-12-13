@@ -1,6 +1,6 @@
 # School Pickup — API (Cloudflare Workers + Neon)
 
-Backend inicial para a aplicação School Pickup. Este repositório contém apenas a API e a migração PostgreSQL; o frontend será desenvolvido numa fase seguinte.
+Aplicação School Pickup com API Cloudflare Workers + Neon PostgreSQL e frontend web (Vite + TypeScript). A interface inclui gestão básica de alunos, QR de entrada para encarregados e Administração, e leitura de QR na Portaria.
 
 ## Stack
 - Cloudflare Workers + Hono
@@ -25,6 +25,16 @@ Requer Node.js 20+.
     npm install
     npx wrangler login
     npm run dev
+
+Para executar o frontend em desenvolvimento, noutro terminal:
+
+    npm run dev:web
+
+Para gerar os ficheiros estáticos para Cloudflare Pages:
+
+    npm run build:web
+
+O diretório de saída é `dist/`.
 
 Para publicar:
 
@@ -55,8 +65,9 @@ Para publicar:
 - GET /v1/audit
 
 ## Ainda por implementar antes de produção
-- Frontend para portaria, encarregados, administração e mostrador.
+- Fluxos completos de recolha e restantes ecrãs de operação; a interface atual é uma primeira versão para gestão de alunos, QR de entrada e consulta de presenças.
 - QR codes de encarregados/autorizados e temporários, com expiração, revogação e validação de identidade. O QR do aluno está limitado a entradas.
+- Revisão de segurança da sessão no browser e configuração final do domínio da aplicação.
 - Importação XLSX/CSV com validação e relatório de erros.
 - Gestão de utilizadores, convites, recuperação e verificação de email.
 - Rate limiting, sessões seguras e MFA quando aplicável.

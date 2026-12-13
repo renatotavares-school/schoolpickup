@@ -343,3 +343,29 @@
  .app-shell:has(.gate-panel) .topbar .gate-logout-button span{display:inline}
 }
 @media(min-width:651px){.app-shell:has(.gate-panel) .topbar .gate-logout-button span{display:none}}
+
+
+/* Botão de terminar sessão sempre visível no cabeçalho da Portaria. */
+.app-shell:has(.gate-panel) .topbar .gate-logout-button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:42px;
+  padding:10px 14px;
+  background:#fff;
+  border:1px solid #cbd7e3;
+  border-radius:9px;
+  color:#29445c;
+  font-size:12px;
+  font-weight:700;
+  white-space:nowrap;
+  flex:0 0 auto;
+}
+.app-shell:has(.gate-panel) .topbar .gate-logout-button span{display:inline!important}
+.app-shell:has(.gate-panel) .topbar .gate-logout-button:hover{background:#f1f6fa;border-color:#9fb2c4}
+@media(max-width:650px){
+  .app-shell:has(.gate-panel) .topbar{flex-wrap:wrap}
+  .app-shell:has(.gate-panel) .topbar .top-actions{width:100%;justify-content:flex-start}
+  .app-shell:has(.gate-panel) .topbar .gate-logout-button{min-height:44px}
+}

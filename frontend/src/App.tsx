@@ -3,7 +3,7 @@ import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Download, GraduationCa
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
 
-const API = 'https://schoolpickup.renato-tavares.workers.dev';
+const API = (import.meta.env.VITE_API_URL || 'https://schoolpickup.renato-tavares.workers.dev').replace(/\/$/, '');
 type User = { id: string; name: string; role: string; schoolId: string; email?: string; phone?: string };
 type Student = { id: string; student_number: string; full_name: string; school_year: string; class_name: string; is_inside?: boolean; pickup_pending?: boolean; pickup_status?: string|null; active?: boolean; deletable?: boolean };
 type Notice = { kind: 'success' | 'error'; text: string };

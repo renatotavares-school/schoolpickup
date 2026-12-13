@@ -151,7 +151,7 @@ function PublicCallsDisplay(){
     const hours=Math.floor(minutes/60),remainingMinutes=minutes%60;
     return hours+' h'+(remainingMinutes?' '+remainingMinutes+' min':'');
   };
-  const formatYear=(year:string)=>/^\\d+$/.test(year)?year+'º ano':year;
+  const formatYear=(year:string)=>Number.isFinite(Number(year))?year+'º ano':year;
   const renderCalls=(items:PublicCall[],emptyText:string)=><div className="public-calls-column-list">{items.length===0?<div className="public-calls-column-empty">{emptyText}</div>:items.map(call=><article className="public-call-card" key={call.id}>
     <div className="public-call-student"><strong>{call.display_name}</strong><span>{call.school_year} ano · Turma {call.class_name}</span></div>
   </article>)}</div>;

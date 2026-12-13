@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bell, Menu, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, QrCode, X } from 'lucide-react';
+import { BookOpen, Bell, Menu, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, FileText, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, QrCode, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -374,8 +374,20 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
 
 type PickupPerson = { id: string; type: 'guardian'|'authorized'; full_name: string; cc: string|null };
 type GateQueueItem = { id: string; student_id:string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string; pickup_person_name?: string|null; pickup_person_cc?: string|null; pickup_person_role?: string|null };
+type AttendanceReportStudent={id:string;student_number:string;full_name:string;school_year:string;class_name:string;entry_at?:string|null};
+function GateReports({token}:{token:string}){
+ const [report,setReport]=useState<{reportDate:string;withEntry:AttendanceReportStudent[];withoutEntry:AttendanceReportStudent[]}|null>(null);
+ const [loading,setLoading]=useState(true),[error,setError]=useState('');
+ const load=useCallback(async()=>{setLoading(true);setError('');try{const data=await request<{reportDate:string;withEntry:AttendanceReportStudent[];withoutEntry:AttendanceReportStudent[]}>('/v1/attendance/reports',token);setReport(data);}catch(e){setError(e instanceof Error?e.message:'Erro ao carregar relatórios.');}finally{setLoading(false);}},[token]);
+ useEffect(()=>{void load();},[load]);
+ function exportPdf(rows:AttendanceReportStudent[],title:string){if(!report)return;const w=window.open('','_blank');if(!w){setError('Permite janelas de pop-up para exportar o PDF.');return;}const esc=(v:string)=>String(v??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]!));const date=new Intl.DateTimeFormat('pt-PT',{dateStyle:'long',timeZone:'UTC'}).format(new Date(report.reportDate+'T00:00:00Z'));const body=rows.map((s,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(s.student_number)+'</td><td>'+esc(s.full_name)+'</td><td>'+esc(s.school_year)+'</td><td>'+esc(s.class_name)+'</td></tr>').join('');w.document.write('<html><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:Arial;padding:28px;color:#17324b}h1{font-size:21px}p{font-size:12px;color:#60758a}table{width:100%;border-collapse:collapse;font-size:11px}th,td{text-align:left;padding:9px;border-bottom:1px solid #dfe7ef}th{background:#edf3f8}@media print{body{padding:0}}</style></head><body><h1>'+esc(title)+'</h1><p>Colégio do Sardão · '+esc(date)+' · Total: '+rows.length+' alunos</p><table><thead><tr><th>#</th><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th></tr></thead><tbody>'+body+'</tbody></table><p>School Pickup · Relatório gerado em '+esc(new Date().toLocaleString('pt-PT'))+'</p></body></html>');w.document.close();w.focus();w.print();}
+ const dateLabel=report?new Intl.DateTimeFormat('pt-PT',{dateStyle:'long',timeZone:'UTC'}).format(new Date(report.reportDate+'T00:00:00Z')):'';
+ const sections=[{key:'withEntry' as const,title:'Alunos com entrada registada',description:'Alunos ativos com entrada registada nesta data.',rows:report?.withEntry||[]},{key:'withoutEntry' as const,title:'Alunos sem entrada',description:'Alunos ativos sem entrada registada nesta data.',rows:report?.withoutEntry||[]}];
+ return <div className="gate-reports"><div className="gate-reports-intro"><div><p className="eyebrow">PORTARIA · RELATÓRIOS</p><h2>Relatórios de entradas</h2><p>{dateLabel||'A carregar data…'}</p></div><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>{error&&<div className="notice error">{error}</div>}{loading&&!report?<div className="panel">A carregar relatórios…</div>:sections.map(section=><section className="panel gate-report-panel" key={section.key}><div className="panel-heading"><div><h2>{section.title}</h2><p>{section.description}</p></div><button className="primary" onClick={()=>exportPdf(section.rows,section.title)}><FileText size={16}/> Exportar PDF</button></div><div className="gate-report-total"><strong>{section.rows.length}</strong><span>alunos</span></div><div className="table-wrap"><table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Ano</th><th>Turma</th>{section.key==='withEntry'&&<th>Hora</th>}</tr></thead><tbody>{section.rows.length?section.rows.map(s=><tr key={s.id}><td>{s.student_number}</td><td className="student-name">{s.full_name}</td><td>{s.school_year}</td><td>{s.class_name}</td>{section.key==='withEntry'&&<td>{s.entry_at?new Date(s.entry_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Lisbon'}):'—'}</td>}</tr>):<tr><td colSpan={section.key==='withEntry'?5:4} className="empty">Não existem alunos nesta listagem.</td></tr>}</tbody></table></div></section>)}</div>;
+}
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+  const [activeSection,setActiveSection]=useState<'operations'|'reports'>('operations');
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [studentPage, setStudentPage] = useState(1);
@@ -646,7 +658,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
-      <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
+      <div className="nav-label">PORTARIA</div><button type="button" className={"nav-item "+(activeSection==="operations"?"active":"")} onClick={()=>{setActiveSection("operations");setMobileMenuOpen(false);}}><Users size={18}/> Operações</button><button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
@@ -654,6 +666,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
 </header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
+        {activeSection==="reports"?<GateReports token={token}/>:<>
         <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
@@ -691,6 +704,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
             </div>
           </div>}
         </section>
+        </>}
       </section>
     </main>
     {confirmCancel && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmCancel(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CANCELAR CHAMADA</p><h2>Cancelar pedido de recolha</h2></div><button className="icon-button" onClick={()=>setConfirmCancel(null)}><X size={19}/></button></div><p>Queres cancelar a chamada de <strong>{confirmCancel.full_name}</strong>? O aluno será retirado da fila de recolhas.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmCancel(null)}>Voltar</button><button className="primary" disabled={busyId===confirmCancel.id} onClick={()=>void cancelPickup(confirmCancel)}><X size={16}/> Confirmar cancelamento</button></div></section></div>}

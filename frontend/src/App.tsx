@@ -632,8 +632,12 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       setConfirmExit(null);
       setQueue(current => current.filter(queueItem => queueItem.id !== item.id));
       setQuery('');
-      focusStudentSearch();
       await refresh('');
+      // When the exit confirmation was opened from a QR scan, the browser may
+      // restore focus to the QR scanner trigger as the modal closes. Focus the
+      // student search only after the modal has unmounted and the queue refresh
+      // has completed.
+      window.setTimeout(() => studentSearchRef.current?.focus(), 150);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível confirmar a saída.' }); }
     finally { setBusyId(''); }
   }

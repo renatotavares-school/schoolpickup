@@ -395,3 +395,32 @@
 .gate-qr-reader video{width:100%!important;border-radius:12px;}
 .qr-scanner-modal{width:min(520px,calc(100vw - 32px));}
 @media(max-width:640px){.gate-search{flex-wrap:wrap}.gate-qr-button{width:100%;justify-content:center}.gate-qr-reader{max-width:100%;}}
+
+
+/* Mobile navigation drawer: accessible from portrait and landscape layouts. */
+.mobile-menu-toggle{display:none;flex:0 0 42px;width:42px;height:42px;align-items:center;justify-content:center;border:1px solid #dfe7ef;border-radius:9px;background:#fff;color:#23445f}
+.mobile-menu-backdrop{display:none}
+@media(max-width:650px){
+ .mobile-menu-toggle{display:inline-flex}
+ .guardian-topbar{gap:10px}
+ .guardian-topbar>div:first-of-type{flex:1;min-width:0}
+ .mobile-menu-backdrop{display:none;position:fixed;inset:0;z-index:39;width:100%;height:100%;border:0;background:#071b2db0;padding:0}
+ .app-shell.mobile-menu-open>.mobile-menu-backdrop,.guardian-app.mobile-menu-open>.mobile-menu-backdrop{display:block}
+ .app-shell.mobile-menu-open>.sidebar,.guardian-app.mobile-menu-open>.guardian-sidebar{position:fixed!important;inset:0 auto 0 0!important;z-index:40!important;width:min(290px,84vw)!important;height:100dvh!important;min-height:100dvh!important;padding:22px 18px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0;overflow-y:auto;box-shadow:12px 0 35px #071b2d40;transform:translateX(0);transition:transform .22s ease}
+ .app-shell:not(.mobile-menu-open)>.sidebar,.guardian-app:not(.mobile-menu-open)>.guardian-sidebar{transform:translateX(-105%);transition:transform .22s ease}
+ .app-shell.mobile-menu-open>.sidebar .sidebar-brand,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-brand{padding:0 8px 34px;flex:0 0 auto}
+ .app-shell.mobile-menu-open>.sidebar .sidebar-brand span,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-brand span{display:block}
+ .app-shell.mobile-menu-open>.sidebar .nav-label,.app-shell.mobile-menu-open>.sidebar .nav-item,.guardian-app.mobile-menu-open>.guardian-sidebar .nav-label,.guardian-app.mobile-menu-open>.guardian-sidebar .nav-item{display:flex!important}
+ .app-shell.mobile-menu-open>.sidebar .nav-label,.guardian-app.mobile-menu-open>.guardian-sidebar .nav-label{padding:0 12px 12px}
+ .app-shell.mobile-menu-open>.sidebar .sidebar-bottom,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-bottom{display:flex!important;margin-top:auto;padding:18px 4px 0;border-top:1px solid #29445c;gap:10px}
+ .app-shell.mobile-menu-open>.sidebar .sidebar-bottom .avatar,.app-shell.mobile-menu-open>.sidebar .sidebar-bottom .user-meta,.app-shell.mobile-menu-open>.sidebar .sidebar-bottom .icon-button,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-bottom .avatar,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-bottom .user-meta,.guardian-app.mobile-menu-open>.guardian-sidebar .sidebar-bottom .icon-button{display:grid!important}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar{position:fixed!important;inset:0 auto 0 0!important;z-index:40!important;width:min(290px,84vw)!important;height:100dvh!important;min-height:100dvh!important;padding:22px 18px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;transform:translateX(0)}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-brand{padding:0 8px 34px}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-brand span,.app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .nav-label,.app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .nav-item{display:flex!important}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-bottom{margin-top:auto;padding:18px 4px 0;border-top:1px solid #29445c}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-bottom .avatar,.app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-bottom .user-meta{display:flex!important}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-bottom .user-meta{flex:1;flex-direction:column}
+ .app-shell.mobile-menu-open:has(.gate-panel)>.sidebar .sidebar-bottom .icon-button{display:inline-flex!important}
+ .app-shell:has(.gate-panel) .topbar{align-items:center}
+}
+@media(prefers-reduced-motion:reduce){.app-shell.mobile-menu-open>.sidebar,.app-shell:not(.mobile-menu-open)>.sidebar,.guardian-app.mobile-menu-open>.guardian-sidebar,.guardian-app:not(.mobile-menu-open)>.guardian-sidebar{transition:none}}

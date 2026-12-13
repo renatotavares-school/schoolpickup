@@ -148,22 +148,24 @@ app.patch('/v1/me',auth,async c=>{
 app.get('/v1/contacts',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query(`WITH contact_rows AS (
-    SELECT g.cc_lookup_hmac,g.full_name,g.phone,'Encarregado'::text AS person_role,s.id::text AS student_id,s.student_number
+    SELECT g.cc_lookup_hmac,g.full_name,g.phone,'guardian'::text AS person_role,s.id::text AS student_id,
+      s.student_number,s.full_name AS student_name,s.school_year,s.class_name
     FROM school_pickup.guardians g
-    LEFT JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
-    LEFT JOIN school_pickup.students s ON s.id=sg.student_id
+    JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
+    JOIN school_pickup.students s ON s.id=sg.student_id
     WHERE g.school_id=$1 AND g.cc_lookup_hmac IS NOT NULL AND g.active=true
     UNION ALL
-    SELECT ap.cc_lookup_hmac,ap.full_name,ap.phone,'Autorizado'::text,s.id::text,s.student_number
+    SELECT ap.cc_lookup_hmac,ap.full_name,ap.phone,'authorized'::text,s.id::text,
+      s.student_number,s.full_name,s.school_year,s.class_name
     FROM school_pickup.authorized_pickup_people ap
-    LEFT JOIN school_pickup.students s ON s.id=ap.student_id
+    JOIN school_pickup.students s ON s.id=ap.student_id
     WHERE ap.school_id=$1 AND ap.cc_lookup_hmac IS NOT NULL AND ap.active=true
   )
   SELECT encode(cc_lookup_hmac,'hex') AS id,max(full_name) AS full_name,max(phone) AS phone,
-    bool_or(person_role='Encarregado') AS is_guardian,bool_or(person_role='Autorizado') AS is_authorized,
-    string_agg(DISTINCT person_role,', ' ORDER BY person_role) AS roles,
+    string_agg(DISTINCT CASE person_role WHEN 'guardian' THEN 'Encarregado' ELSE 'Autorizado' END,', ') AS roles,
     string_agg(DISTINCT student_number,', ' ORDER BY student_number) AS students,
-    COALESCE(array_agg(DISTINCT student_id) FILTER (WHERE student_id IS NOT NULL),'{}') AS student_ids
+    jsonb_agg(DISTINCT jsonb_build_object('student_id',student_id,'student_number',student_number,
+      'student_name',student_name,'school_year',school_year,'class_name',class_name,'role',person_role)) AS associations
   FROM contact_rows GROUP BY cc_lookup_hmac ORDER BY max(full_name)`,[cl.school]);
   return json(c,{contacts:rows});
 });
@@ -176,26 +178,29 @@ app.post('/v1/contacts',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
   const fullName=String(b.fullName??'').trim(),cc=String(b.cc??'').trim();
   const phone=String(b.phone??'').trim()?normalizePhone(String(b.phone)):null;
-  const isGuardian=Boolean(b.isGuardian),isAuthorized=Boolean(b.isAuthorized);
-  const studentIds=Array.isArray(b.studentIds)?[...new Set(b.studentIds.map(String))]:[];
-  if(!fullName||!cc||(!isGuardian&&!isAuthorized))return json(c,{error:'Nome, Cartão de Cidadão e pelo menos um perfil são obrigatórios.'},400);
+  const associations=Array.isArray(b.associations)?b.associations:[];
+  const valid=associations.every((x:any)=>x&&typeof x.studentId==='string'&&['guardian','authorized'].includes(x.role));
+  const uniqueStudents=new Set(associations.map((x:any)=>x.studentId));
+  if(!fullName||!cc||!associations.length||!valid||uniqueStudents.size!==associations.length)return json(c,{error:'Indica nome, Cartão de Cidadão e uma associação válida por aluno.'},400);
   if(String(b.phone??'').trim()&&!phone)return json(c,{error:'Indica um número de telemóvel válido.'},400);
-  if(isAuthorized&&!studentIds.length)return json(c,{error:'Seleciona pelo menos um aluno para associar a pessoa autorizada.'},400);
   if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de identificação em falta.'},503);
   const hash=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
-  const students=studentIds.length?await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND id=ANY($2::uuid[])',[cl.school,studentIds]):[];
+  if(!hash)return json(c,{error:'Cartão de Cidadão inválido.'},400);
+  const studentIds=[...uniqueStudents];
+  const students=await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND id=ANY($2::uuid[])',[cl.school,studentIds]);
   if(students.length!==studentIds.length)return json(c,{error:'Um ou mais alunos selecionados não foram encontrados.'},400);
   const existing=await sql.query(`SELECT 1 FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2 AND active=true
     UNION ALL SELECT 1 FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2 AND active=true LIMIT 1`,[cl.school,hash]);
   if(existing.length)return json(c,{error:'Já existe uma pessoa com este Cartão de Cidadão. Atualiza o registo existente.'},409);
   try{
-    if(isGuardian){
+    const guardianAssociations=associations.filter((x:any)=>x.role==='guardian').map((x:any)=>x.studentId);
+    const authorizedAssociations=associations.filter((x:any)=>x.role==='authorized').map((x:any)=>x.studentId);
+    if(guardianAssociations.length){
       const g=await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone,active) VALUES($1,$2,$3,$4,true) RETURNING id',[cl.school,fullName,hash,phone]);
-      if(studentIds.length)await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[studentIds,g[0].id]);
+      await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[guardianAssociations,g[0].id]);
     }
-    if(isAuthorized)await sql.query(`INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,phone)
-      SELECT $1,x,$2,$3,$4 FROM unnest($5::uuid[]) x`,[cl.school,fullName,hash,phone,studentIds]);
-    await audit(sql,cl.school,cl.sub,'contact.created','person',null,{isGuardian,isAuthorized,studentCount:studentIds.length});
+    for(const studentId of authorizedAssociations)await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_lookup_hmac,phone) VALUES($1,$2,$3,$4,$5)',[cl.school,studentId,fullName,hash,phone]);
+    await audit(sql,cl.school,cl.sub,'contact.created','person',null,{associationCount:associations.length});
     return json(c,{created:true},201);
   }catch(e:any){if(e?.code==='23505')return json(c,{error:'Já existe uma pessoa ou conta com estes dados.'},409);throw e;}
 });
@@ -207,12 +212,13 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
     UNION ALL SELECT 1 FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2 LIMIT 1`,[cl.school,currentHash]);
   if(!matches.length)return json(c,{error:'Contacto não encontrado.'},404);
   const fullName=String(b.fullName??'').trim(),phone=String(b.phone??'').trim()?normalizePhone(String(b.phone)):null;
-  const isGuardian=Boolean(b.isGuardian),isAuthorized=Boolean(b.isAuthorized);
-  const studentIds=Array.isArray(b.studentIds)?[...new Set(b.studentIds.map(String))]:[];
-  if(!fullName||(!isGuardian&&!isAuthorized))return json(c,{error:'Nome e pelo menos um perfil são obrigatórios.'},400);
+  const associations=Array.isArray(b.associations)?b.associations:[];
+  const valid=associations.every((x:any)=>x&&typeof x.studentId==='string'&&['guardian','authorized'].includes(x.role));
+  const uniqueStudents=new Set(associations.map((x:any)=>x.studentId));
+  if(!fullName||!associations.length||!valid||uniqueStudents.size!==associations.length)return json(c,{error:'Cada aluno deve ter exatamente um perfil: encarregado ou autorizado.'},400);
   if(String(b.phone??'').trim()&&!phone)return json(c,{error:'Indica um número de telemóvel válido.'},400);
-  if(isAuthorized&&!studentIds.length)return json(c,{error:'Seleciona pelo menos um aluno para associar a pessoa autorizada.'},400);
-  const students=studentIds.length?await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND id=ANY($2::uuid[])',[cl.school,studentIds]):[];
+  const studentIds=[...uniqueStudents];
+  const students=await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND id=ANY($2::uuid[])',[cl.school,studentIds]);
   if(students.length!==studentIds.length)return json(c,{error:'Um ou mais alunos selecionados não foram encontrados.'},400);
   let newHash=currentHash;
   if(String(b.cc??'').trim()){
@@ -225,36 +231,27 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
     const guardianRows=await sql.query('SELECT id,user_id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);
     const authorizedRows=await sql.query('SELECT id,student_id,user_id FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);
     const linkedUserId=guardianRows[0]?.user_id||authorizedRows[0]?.user_id||null;
-    if(isGuardian){
-      if(guardianRows.length)await sql.query('UPDATE school_pickup.guardians SET full_name=$3,phone=$4,cc_lookup_hmac=$5,active=true WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,fullName,phone,newHash]);
-      else await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,phone,cc_lookup_hmac,user_id,active) VALUES($1,$2,$3,$4,$5,true)',[cl.school,fullName,phone,newHash,linkedUserId]);
+    const guardianAssociations=associations.filter((x:any)=>x.role==='guardian').map((x:any)=>x.studentId);
+    const authorizedAssociations=associations.filter((x:any)=>x.role==='authorized').map((x:any)=>x.studentId);
+    if(guardianAssociations.length){
+      let guardianId=guardianRows[0]?.id;
+      if(guardianId)await sql.query('UPDATE school_pickup.guardians SET full_name=$3,phone=$4,cc_lookup_hmac=$5,active=true WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,fullName,phone,newHash]);
+      else {const g=await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,phone,cc_lookup_hmac,user_id,active) VALUES($1,$2,$3,$4,$5,true) RETURNING id',[cl.school,fullName,phone,newHash,linkedUserId]);guardianId=g[0].id;}
+      await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=$1',[guardianId]);
+      await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[guardianAssociations,guardianId]);
     }else if(guardianRows.length){
       await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=ANY($1::uuid[])',[guardianRows.map((x:any)=>x.id)]);
       await sql.query('UPDATE school_pickup.guardians SET active=false,cc_lookup_hmac=$3,full_name=$4,phone=$5 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,fullName,phone]);
     }
-    if(isAuthorized){
-      if(authorizedRows.length){
-        await sql.query(`UPDATE school_pickup.authorized_pickup_people SET full_name=$3,phone=$4,cc_lookup_hmac=$5,active=(student_id=ANY($6::uuid[]))
-          WHERE school_id=$1 AND cc_lookup_hmac=$2`,[cl.school,currentHash,fullName,phone,newHash,studentIds]);
-        for(const studentId of studentIds){
-          if(!authorizedRows.some((x:any)=>x.student_id===studentId))await sql.query(`INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_lookup_hmac,user_id)
-            VALUES($1,$2,$3,$4,$5,$6)`,[cl.school,studentId,fullName,phone,newHash,linkedUserId]);
-        }
-      }else await sql.query(`INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_lookup_hmac,user_id)
-        SELECT $1,x,$2,$3,$4,$6 FROM unnest($5::uuid[]) x`,[cl.school,fullName,phone,newHash,studentIds,linkedUserId]);
-    }else if(authorizedRows.length){
-      await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=false,cc_lookup_hmac=$3,full_name=$4,phone=$5 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,fullName,phone]);
-    }
-    if(isGuardian){
-      const g=await sql.query('SELECT id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2 AND active=true',[cl.school,newHash]);
-      if(g.length){
-        await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=$1 AND student_id<>ALL($2::uuid[])',[g[0].id,studentIds]);
-        if(studentIds.length)await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[studentIds,g[0].id]);
-      }
+    if(authorizedRows.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=false,cc_lookup_hmac=$3,full_name=$4,phone=$5 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,fullName,phone]);
+    for(const studentId of authorizedAssociations){
+      const existing=authorizedRows.find((x:any)=>x.student_id===studentId);
+      if(existing)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=true,full_name=$2,phone=$3,cc_lookup_hmac=$4,user_id=$5 WHERE id=$1',[existing.id,fullName,phone,newHash,linkedUserId]);
+      else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_lookup_hmac,user_id,active) VALUES($1,$2,$3,$4,$5,$6,true)',[cl.school,studentId,fullName,phone,newHash,linkedUserId]);
     }
     const linkedUsers=[...guardianRows.map((x:any)=>x.user_id),...authorizedRows.map((x:any)=>x.user_id)].filter(Boolean);
     if(linkedUsers.length)await sql.query('UPDATE school_pickup.app_users SET full_name=$2,phone=$3 WHERE id=ANY($1::uuid[])',[linkedUsers,fullName,phone]);
-    await audit(sql,cl.school,cl.sub,'contact.updated','person',null,{isGuardian,isAuthorized,studentCount:studentIds.length});
+    await audit(sql,cl.school,cl.sub,'contact.updated','person',null,{associationCount:associations.length});
     return json(c,{updated:true});
   }catch(e:any){if(e?.code==='23505')return json(c,{error:'O Cartão de Cidadão ou telemóvel já está associado a outra pessoa.'},409);throw e;}
 });

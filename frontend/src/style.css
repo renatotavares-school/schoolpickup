@@ -373,3 +373,17 @@
 
 .remember-login-option{display:flex!important;align-items:center;gap:9px!important;font-size:12px!important;font-weight:500!important;color:#526b80!important;cursor:pointer}
 .remember-login-option input{width:16px;height:16px;margin:0;accent-color:#17649b;flex:0 0 auto}
+
+
+/* Modais: permitir scroll vertical quando o conteúdo excede a altura do ecrã. */
+.modal-backdrop{
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.modal{
+  max-height:calc(100vh - 36px);
+  max-height:calc(100dvh - 36px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}

@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Download, GraduationCap, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import QRCode from 'qrcode';
 
 const API = 'https://schoolpickup.renato-tavares.workers.dev';
 type User = { id: string; name: string; role: string; schoolId: string; email?: string; phone?: string };
@@ -10,6 +11,45 @@ type GateUser = { id: string; full_name: string; email: string; phone?: string; 
 type ContactAssociation = {student_id:string;student_number:string;student_name:string;school_year:string;class_name:string;role:'guardian'|'authorized'};
 type Contact = { id:string; full_name:string; phone?:string|null; cc_available?:boolean; roles:string; students:string|null; associations:ContactAssociation[] };
 type ContactStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;guardian_count:number};
+
+
+function StudentQrPanel({token,student}:{token:string;student:Student}) {
+  const [image,setImage]=useState('');
+  const [busy,setBusy]=useState(true);
+  const [renewing,setRenewing]=useState(false);
+  const [error,setError]=useState('');
+  const load=useCallback(async()=>{
+    setBusy(true);setError('');
+    try {
+      const result=await request<{qrPayload:string}>('/v1/students/'+student.id+'/qr',token);
+      setImage(await QRCode.toDataURL(result.qrPayload,{width:240,margin:1,errorCorrectionLevel:'H'}));
+    } catch(err) {setError(err instanceof Error?err.message:'Não foi possível carregar o QR Code.');}
+    finally {setBusy(false);}
+  },[token,student.id]);
+  useEffect(()=>{void load();},[load]);
+  async function renew(){
+    if(!window.confirm('O QR Code atual deixará imediatamente de funcionar. Queres apagar e criar um novo?'))return;
+    setRenewing(true);setError('');
+    try {
+      const result=await request<{qrPayload:string}>('/v1/students/'+student.id+'/qr/renew',token,{method:'POST',body:JSON.stringify({})});
+      setImage(await QRCode.toDataURL(result.qrPayload,{width:240,margin:1,errorCorrectionLevel:'H'}));
+    } catch(err) {setError(err instanceof Error?err.message:'Não foi possível renovar o QR Code.');}
+    finally {setRenewing(false);}
+  }
+  function print(){
+    if(!image)return;
+    const w=window.open('','_blank');
+    if(!w)return;
+    w.document.write('<html><head><title>QR Code - School Pickup</title></head><body style="font-family:Arial;text-align:center;padding:24px"><h2>'+student.full_name.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!))+'</h2><p>N.º '+student.student_number+' · '+student.school_year+' · Turma '+student.class_name+'</p><img width="240" src="'+image+'"/><p>QR Code exclusivo para registo de entrada.</p></body></html>');
+    w.document.close();w.focus();w.print();
+  }
+  return <section className="student-related-contacts" style={{marginTop:18}}>
+    <h3>QR Code de entrada</h3>
+    <p className="muted">Gerado automaticamente para este aluno. Só permite registar a entrada na escola.</p>
+    {busy?<p className="muted">A carregar QR Code…</p>:image?<div style={{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}><img src={image} alt={'QR Code de entrada de '+student.full_name} width={180} height={180}/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="secondary" onClick={print}>Imprimir QR Code</button><button type="button" className="secondary" onClick={()=>void renew()} disabled={renewing}>{renewing?'A criar…':'Apagar e criar novo'}</button></div></div>:<button type="button" className="secondary" onClick={()=>void load()}>Tentar novamente</button>}
+    {error&&<p className="notice error" role="alert">{error}</p>}
+  </section>;
+}
 
 function formatPhoneDisplay(value?: string | null) { return value ? value.replace(/^\+351/, '').replace(/^\+/, '') : '—'; }
 
@@ -823,7 +863,7 @@ function App() {
       <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowGateUser(false)}>Cancelar</button><button className="primary" disabled={gateUserBusy}><Plus size={16}/> {gateUserBusy ? "A criar…" : "Criar utilizador"}</button></div>
     </form></section></div>}
     {editingGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingGateUser(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">DADOS DE ACESSO</p><h2>Editar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setEditingGateUser(null)}><X size={19}/></button></div><form onSubmit={saveGateUserPhone} className="student-form"><label>Nome completo<input value={editingGateUser.full_name} disabled /></label><label>Email<input value={editingGateUser.email} disabled /></label><label>Telemóvel<input type="tel" value={(editingGateUser.phone||'').replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setEditingGateUser({...editingGateUser,phone:e.target.value.replace(/\D/g, '').slice(0,9)})} placeholder="9xx xxx xxx" required /></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditingGateUser(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
-    {editing && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">EDITAR REGISTO</p><h2>Editar aluno</h2></div><button className="icon-button" onClick={()=>setEditing(null)}><X size={19}/></button></div><form onSubmit={saveEdit} className="student-form"><label>Número do aluno<input value={editing.student_number} disabled /></label><label>Nome completo<input value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})} required /></label><div className="form-row"><label>Ano<input value={editing.school_year} onChange={e=>setEditing({...editing,school_year:e.target.value})} required /></label><label>Turma<input value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})} required /></label></div><section className="student-related-contacts"><h3>Encarregados e pessoas autorizadas</h3>{(()=>{const linked=contacts.flatMap(contact=>contact.associations.filter(a=>a.student_id===editing.id).map(a=>({contact,association:a})));return linked.length?<div className="student-related-list">{linked.map(({contact,association})=><div className="student-related-row" key={contact.id}><div><strong>{contact.full_name}</strong><small>{formatPhoneDisplay(contact.phone)}</small></div><span className={association.role==='guardian'?'contact-role guardian-role':'contact-role authorized-role'}>{association.role==='guardian'?'Encarregado de educação':'Pessoa autorizada'}</span></div>)}</div>:<p className="muted">Não existem encarregados ou pessoas autorizadas associados a este aluno.</p>})()}</section><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
+    {editing && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">EDITAR REGISTO</p><h2>Editar aluno</h2></div><button className="icon-button" onClick={()=>setEditing(null)}><X size={19}/></button></div><form onSubmit={saveEdit} className="student-form"><label>Número do aluno<input value={editing.student_number} disabled /></label><label>Nome completo<input value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})} required /></label><div className="form-row"><label>Ano<input value={editing.school_year} onChange={e=>setEditing({...editing,school_year:e.target.value})} required /></label><label>Turma<input value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})} required /></label></div><section className="student-related-contacts"><h3>Encarregados e pessoas autorizadas</h3>{(()=>{const linked=contacts.flatMap(contact=>contact.associations.filter(a=>a.student_id===editing.id).map(a=>({contact,association:a})));return linked.length?<div className="student-related-list">{linked.map(({contact,association})=><div className="student-related-row" key={contact.id}><div><strong>{contact.full_name}</strong><small>{formatPhoneDisplay(contact.phone)}</small></div><span className={association.role==='guardian'?'contact-role guardian-role':'contact-role authorized-role'}>{association.role==='guardian'?'Encarregado de educação':'Pessoa autorizada'}</span></div>)}</div>:<p className="muted">Não existem encarregados ou pessoas autorizadas associados a este aluno.</p>})()}</section>{editing.active!==false&&token&&<StudentQrPanel token={token} student={editing}/>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {showAdd && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAdd(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar aluno</h2></div><button className="icon-button" onClick={()=>setShowAdd(false)}><X size={19}/></button></div><form onSubmit={addStudent} className="student-form">
       <label>Número do aluno<input value={form.studentNumber} onChange={e=>setForm({...form,studentNumber:e.target.value})} required/></label>
       <label>Nome completo<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required/></label>

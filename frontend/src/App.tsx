@@ -166,6 +166,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [confirmExit, setConfirmExit] = useState<GateQueueItem | null>(null);
   const [pickupPeople,setPickupPeople]=useState<PickupPerson[]>([]);
   const [selectedPickupPerson,setSelectedPickupPerson]=useState('');
+  const [pendingGateCall,setPendingGateCall]=useState<Student|null>(null);
   const [confirmQuickExit, setConfirmQuickExit] = useState<Student | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
   const studentSearchRef = useRef<HTMLInputElement>(null);
@@ -284,21 +285,27 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   }
 
   async function requestPickup(student: Student) {
-    setQuickStudent(null);
-    setQuery('');
-    focusStudentSearch();
-    setBusyId(student.id);
+    setQuickStudent(null);setQuery('');setSelectedPickupPerson('');setPickupPeople([]);setBusyId(student.id);
     try {
-      const created = await request<{request: {id:string}} >('/v1/pickups', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
-      await request(`/v1/pickups/${created.request.id}/announce`, token, { method: 'POST' });
-      speakStudentCall(student);
-      setQuickStudent(null);
-      setQuery('');
-      focusStudentSearch();
-      setNotice({ kind: 'success', text: `${student.full_name} chamado e adicionado à fila.` });
-      await refresh('');
-    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível pedir a chamada.' }); }
+      const data=await request<{people:PickupPerson[]}>(`/v1/students/${student.id}/pickup-people`,token);
+      if(!data.people?.length){setNotice({kind:'error',text:'Este aluno não tem Encarregados ou pessoas autorizadas associados.'});return;}
+      setPickupPeople(data.people);setPendingGateCall(student);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível carregar os Encarregados e autorizados.' }); }
     finally { setBusyId(''); }
+  }
+
+  async function createGatePickup(){
+    if(!pendingGateCall||!selectedPickupPerson)return;
+    const person=pickupPeople.find(p=>p.id===selectedPickupPerson);if(!person)return;
+    setBusyId(pendingGateCall.id);
+    try{
+      const created=await request<{request:{id:string}}>('/v1/pickups',token,{method:'POST',body:JSON.stringify({studentId:pendingGateCall.id,personId:person.id,personType:person.type})});
+      await request(`/v1/pickups/${created.request.id}/announce`,token,{method:'POST'});
+      speakStudentCall(pendingGateCall);
+      setNotice({kind:'success',text:`${pendingGateCall.full_name} chamado. Responsável pela recolha: ${person.full_name}.`});
+      setPendingGateCall(null);setSelectedPickupPerson('');setPickupPeople([]);setQuery('');focusStudentSearch();await refresh('');
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível criar a chamada.'});}
+    finally{setBusyId('');}
   }
 
   async function announce(item: GateQueueItem) {
@@ -333,23 +340,14 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  async function openConfirmExit(item:GateQueueItem){
-    setSelectedPickupPerson('');setPickupPeople([]);
-    if(item.source==='gate'){
-      try{const data=await request<{people:PickupPerson[]}>(`/v1/students/${item.student_id}/pickup-people`,token);setPickupPeople(data.people||[]);}
-      catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar as pessoas autorizadas.'});return;}
-    }
-    setConfirmExit(item);
-  }
+  async function openConfirmExit(item:GateQueueItem){setConfirmExit(item);}
 
   async function complete(item: GateQueueItem) {
-    const selected=pickupPeople.find(person=>person.id===selectedPickupPerson);
-    if(item.source==='gate'&&!selected){setNotice({kind:'error',text:'Seleciona quem está a recolher o aluno.'});return;}
     setBusyId(item.id);
     try {
-      await request(`/v1/pickups/${item.id}/complete`, token, { method: 'POST', body:JSON.stringify(selected?{personId:selected.id,personType:selected.type}:{}) });
+      await request(`/v1/pickups/${item.id}/complete`, token, { method: 'POST' });
       setNotice({ kind: 'success', text: `Saída de ${item.full_name} confirmada.` });
-      setConfirmExit(null);setSelectedPickupPerson('');setPickupPeople([]);
+      setConfirmExit(null);
       setQueue(current => current.filter(queueItem => queueItem.id !== item.id));
       setQuery('');
       focusStudentSearch();
@@ -398,7 +396,8 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     </main>
     {confirmCancel && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmCancel(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CANCELAR CHAMADA</p><h2>Cancelar pedido de recolha</h2></div><button className="icon-button" onClick={()=>setConfirmCancel(null)}><X size={19}/></button></div><p>Queres cancelar a chamada de <strong>{confirmCancel.full_name}</strong>? O aluno será retirado da fila de recolhas.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmCancel(null)}>Voltar</button><button className="primary" disabled={busyId===confirmCancel.id} onClick={()=>void cancelPickup(confirmCancel)}><X size={16}/> Confirmar cancelamento</button></div></section></div>}
     {confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setConfirmQuickExit(null);setQuery('');focusStudentSearch();}}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Registar saída do aluno</h2></div><button className="icon-button" onClick={()=>{setConfirmQuickExit(null);setQuery('');focusStudentSearch();}}><X size={19}/></button></div><p>Confirmas que <strong>{confirmQuickExit.full_name}</strong> saiu da escola?</p><div className="modal-actions"><button className="secondary" onClick={()=>{setConfirmQuickExit(null);setQuery('');focusStudentSearch();}}>Voltar</button><button className="primary" disabled={busyId===confirmQuickExit.id} onClick={()=>void quickCheckOut(confirmQuickExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
-    {confirmExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Confirmar entrega do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmExit(null)}><X size={19}/></button></div><p>Confirma a saída de <strong>{confirmExit.full_name}</strong>?</p>{confirmExit.source==='guardian_app'?<div className="pickup-person-confirm"><strong>Pedido efetuado por</strong><span>{confirmExit.pickup_person_name||'Nome não disponível'}</span><small>CC: {confirmExit.pickup_person_cc||'Não registado — confirmar com a secretaria'}</small><p>Valida visualmente que a pessoa presente corresponde à identificação acima.</p></div>:<div className="pickup-person-select"><label htmlFor="pickup-person-select">Quem está a recolher o aluno?</label><select id="pickup-person-select" value={selectedPickupPerson} onChange={e=>setSelectedPickupPerson(e.target.value)}><option value="">Seleciona uma pessoa autorizada…</option>{pickupPeople.map(person=><option key={person.id} value={person.id}>{person.full_name} — {person.type==='guardian'?'Encarregado':'Autorizado'} — CC: {person.cc||'não registado'}</option>)}</select>{pickupPeople.length===0&&<p className="muted">Não existem encarregados ou autorizados associados a este aluno. Não será possível confirmar a saída por este pedido.</p>}</div>}<div className="modal-actions"><button className="secondary" onClick={()=>setConfirmExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmExit.id||(confirmExit.source==='gate'&&!selectedPickupPerson)} onClick={()=>void complete(confirmExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
+    {pendingGateCall && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">IDENTIFICAR RESPONSÁVEL</p><h2>Quem vem buscar o aluno?</h2></div><button className="icon-button" onClick={()=>{setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}><X size={19}/></button></div><p>Antes de chamar <strong>{pendingGateCall.full_name}</strong>, seleciona o Encarregado de Educação ou autorizado que ficará associado à recolha.</p><div className="pickup-person-select"><label htmlFor="pickup-person-select">Encarregado / Autorizado</label><select id="pickup-person-select" value={selectedPickupPerson} onChange={e=>setSelectedPickupPerson(e.target.value)}><option value="">Seleciona uma pessoa…</option>{pickupPeople.map(person=><option key={person.id} value={person.id}>{person.full_name} — {person.type==='guardian'?'Encarregado':'Autorizado'} — CC: {person.cc||'não registado'}</option>)}</select></div><div className="modal-actions"><button className="secondary" onClick={()=>{setPendingGateCall(null);setPickupPeople([]);setSelectedPickupPerson('');}}>Cancelar</button><button className="primary" disabled={!selectedPickupPerson||busyId===pendingGateCall.id} onClick={()=>void createGatePickup()}><Megaphone size={16}/> Confirmar e chamar</button></div></section></div>}
+    {confirmExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmExit(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CONFIRMAR SAÍDA</p><h2>Confirmar entrega do aluno</h2></div><button className="icon-button" onClick={()=>setConfirmExit(null)}><X size={19}/></button></div><p>Confirma a saída de <strong>{confirmExit.full_name}</strong>?</p><div className="pickup-person-confirm"><strong>{confirmExit.source==='guardian_app'?'Pedido efetuado por':'Responsável pela recolha'}</strong><span>{confirmExit.pickup_person_name||'Nome não disponível'}</span><small>CC: {confirmExit.pickup_person_cc||'Não registado — confirmar com a secretaria'}</small><p>Valida visualmente que a pessoa presente corresponde à identificação acima.</p></div><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmExit(null)}>Voltar</button><button className="primary" disabled={busyId===confirmExit.id} onClick={()=>void complete(confirmExit)}><Check size={16}/> Confirmar saída</button></div></section></div>}
     {quickStudent && !confirmQuickExit && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setQuickStudent(null);setQuery('');focusStudentSearch();}}}><section className="modal quick-student-modal"><div className="modal-head"><div><p className="eyebrow">ALUNO SELECIONADO</p><h2>Dados do aluno</h2></div><button className="icon-button" onClick={()=>{setQuickStudent(null);setQuery('');focusStudentSearch();}} aria-label="Fechar"><X size={19}/></button></div><div className="quick-student-details"><div><span>Número</span><strong>{quickStudent.student_number}</strong></div><div><span>Nome completo</span><strong>{quickStudent.full_name}</strong></div><div><span>Ano / Turma</span><strong>{quickStudent.school_year} / {quickStudent.class_name}</strong></div><div><span>Estado</span><strong><span className={`status ${quickStudent.is_inside?'present':'absent'}`}>{quickStudent.is_inside?'Dentro da escola':'Fora da escola'}</span></strong></div></div><div className="quick-student-actions"><button className="primary" disabled={busyId===quickStudent.id || !!quickStudent.is_inside} onClick={()=>void checkIn(quickStudent)}><LogIn size={16}/> Registar Entrada</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={async()=>{await requestPickup(quickStudent);}}><Megaphone size={16}/> Chamar</button><button className="secondary" disabled={busyId===quickStudent.id || !quickStudent.is_inside} onClick={()=>{setQuickStudent(null);setQuery('');focusStudentSearch();setConfirmQuickExit(quickStudent);}}><LogOut size={16}/> Registar Saída</button></div></section></div>}
   </div>;
 }

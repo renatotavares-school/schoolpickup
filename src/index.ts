@@ -661,14 +661,19 @@ app.post('/v1/attendance/check-in',auth,role('admin','gate'),async c=>{
   return json(c,{checkedIn:true});
 });
 app.post('/v1/attendance/check-out',auth,role('admin','gate'),async c=>{
-  const cl=c.get('claims'),{studentId}=await c.req.json<any>(),sql=db(c.env);
+  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),studentId=b.studentId;
   const s=await sql.query('SELECT id FROM school_pickup.students WHERE id=$1 AND school_id=$2 AND active=true',[studentId,cl.school]);
   if(!s.length)return json(c,{error:'Aluno não encontrado.'},404);
   const p=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[studentId]);
   if(!p[0]?.is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
+  if(!b.personId||!['guardian','authorized'].includes(b.personType))return json(c,{error:'É obrigatório identificar o Encarregado ou autorizado que está a recolher o aluno.'},400);
+  const person=b.personType==='guardian'
+    ?await sql.query(`SELECT g.full_name,g.cc_encrypted FROM school_pickup.guardians g JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id WHERE g.id=$1 AND sg.student_id=$2 AND g.school_id=$3 AND g.active=true`,[b.personId,studentId,cl.school])
+    :await sql.query('SELECT full_name,cc_encrypted FROM school_pickup.authorized_pickup_people WHERE id=$1 AND student_id=$2 AND school_id=$3 AND active=true',[b.personId,studentId,cl.school]);
+  if(!person.length)return json(c,{error:'A pessoa selecionada não está autorizada a recolher este aluno.'},403);
   await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id) VALUES($1,$2,'check_out',$3)`,[cl.school,studentId,cl.sub]);
-  await audit(sql,cl.school,cl.sub,'student.checked_out','student',studentId);
-  return json(c,{checkedOut:true});
+  await audit(sql,cl.school,cl.sub,'student.checked_out','student',studentId,{pickupPersonName:person[0].full_name,pickupPersonRole:b.personType,directCheckout:true});
+  return json(c,{checkedOut:true,pickupPersonName:person[0].full_name});
 });
 
 app.get('/v1/attendance/inside',auth,role('admin','gate'),async c=>{

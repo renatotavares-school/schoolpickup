@@ -50,6 +50,9 @@ function renderLogin(error=''){
 function header(){return `<header class="topbar"><div><div class="brand">School Pickup</div><div class="muted">${esc(user?.name)} · ${user?.role==='admin'?'Administração':user?.role==='gate'?'Portaria':'Encarregado de Educação'}</div></div><button class="secondary" id="logout">Terminar sessão</button></header>`}
 async function renderApp(){
  try{const me=await api<{user:User}>('/v1/me');user={...me.user,role:me.user.role};}catch{logout();return}
+ if(user.role==='gate'&&!['entry','inside'].includes(activeTab))activeTab='entry';
+ if(user.role==='guardian')activeTab='students';
+ if(user.role==='admin'&&!['students','entry'].includes(activeTab))activeTab='students';
  if(user.role==='admin')await loadStudents();else await loadStudents();
  const tabs=user.role==='admin'?[['students','Alunos'],['entry','Entradas na escola']]:user.role==='guardian'?[['students','Os meus educandos']]:[['entry','Registar entrada'],['inside','Alunos na escola']];
  app.innerHTML=`<main class="shell">${header()}<nav class="tabs">${tabs.map(([id,label])=>`<button data-tab="${id}" class="${activeTab===id?'active':''}">${label}</button>`).join('')}</nav><div id="content"></div></main>`;

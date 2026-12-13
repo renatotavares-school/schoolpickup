@@ -469,3 +469,5 @@
 .student-qr-display img{width:min(280px,75vw);height:auto;aspect-ratio:1;object-fit:contain}
 .student-qr-display strong{font-size:17px;color:#203b55}
 .student-qr-display span{font-size:12px;color:#71849a}
+
+.gate-reports{display:grid;gap:18px}.gate-reports-intro{display:flex;align-items:center;justify-content:space-between;gap:16px}.gate-reports-intro h2{font:800 22px Manrope;color:#173b5b;margin:0}.gate-reports-intro p:not(.eyebrow){font-size:12px;color:#8293a4;margin:7px 0 0}.gate-reports-intro .eyebrow{margin:0 0 7px}.gate-report-panel{padding-bottom:0}.gate-report-panel .panel-heading{align-items:center}.gate-report-panel .panel-heading .primary{white-space:nowrap}.gate-report-total{display:flex;align-items:baseline;gap:7px;margin:20px 0 12px}.gate-report-total strong{font:800 27px Manrope;color:#173b5b}.gate-report-total span{font-size:11px;color:#8293a4}@media(max-width:650px){.gate-reports-intro{align-items:flex-start}.gate-reports-intro h2{font-size:19px}.gate-report-panel .panel-heading{align-items:flex-start}.gate-report-panel .panel-heading .primary{width:100%}.gate-report-panel table{min-width:520px}}

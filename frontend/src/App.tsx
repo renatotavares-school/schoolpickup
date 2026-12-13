@@ -56,13 +56,14 @@ function PublicCallsDisplay(){
   </main>;
 }
 
-function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
+function Login({ onLogin }: { onLogin: (token: string, user: User, rememberMe: boolean) => void }) {
   const [identifier, setIdentifier] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [cc, setCc] = useState('');
   const [registerMode, setRegisterMode] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(e: FormEvent) {
@@ -74,7 +75,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error || 'Não foi possível iniciar sessão.');
-      onLogin(data.token, data.user);
+      onLogin(data.token, data.user, !registerMode && rememberMe);
     } catch (err) { setError(err instanceof Error ? err.message : 'Erro inesperado.'); }
     finally { setBusy(false); setPassword(''); }
   }
@@ -88,6 +89,7 @@ function Login({ onLogin }: { onLogin: (token: string, user: User) => void }) {
         {registerMode && <><label>Nome completo<input autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} required /></label><label>Número do Cartão de Cidadão<input autoComplete="off" value={cc} onChange={e=>setCc(e.target.value)} required /></label></>}
         {registerMode && <label>Telemóvel<input type="tel" autoComplete="tel" value={phone.replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setPhone(e.target.value.replace(/\D/g, '').slice(0,9))} placeholder="9xx xxx xxx" required /></label>}<label>{registerMode?'Email':'Email ou telemóvel'}<input type={registerMode?'email':'text'} autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder={registerMode?'nome@exemplo.pt':'nome@escola.pt ou 9xx xxx xxx'} required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
+        {!registerMode && <label className="remember-login-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> Manter sessão iniciada neste dispositivo</label>}
         {error && <div className="notice error"><CircleAlert size={16}/>{error}</div>}
         <button className="primary full" disabled={busy}>{busy ? 'A validar…' : registerMode ? 'Criar conta' : 'Iniciar sessão'}</button>
       </form>
@@ -460,7 +462,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
 }
 
 function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem('sp_token') || '');
+  const [token, setToken] = useState(() => localStorage.getItem('sp_guardian_token') || sessionStorage.getItem('sp_token') || '');
   const [user, setUser] = useState<User | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [query, setQuery] = useState('');
@@ -494,7 +496,7 @@ function App() {
   const [newContactRole,setNewContactRole]=useState<'guardian'|'authorized'>('guardian');
 
   const logout = useCallback(() => {
-    sessionStorage.removeItem('sp_token'); setToken(''); setUser(null); setStudents([]);
+    sessionStorage.removeItem('sp_token'); localStorage.removeItem('sp_guardian_token'); setToken(''); setUser(null); setStudents([]);
   }, []);
 
   const loadStudents = useCallback(async (activeToken: string) => {
@@ -563,8 +565,11 @@ function App() {
   useEffect(()=>{if(adminStudentPage>adminStudentPageCount)setAdminStudentPage(adminStudentPageCount);},[adminStudentPage,adminStudentPageCount]);
   const insideCount = useMemo(() => students.filter(s => s.is_inside).length, [students]);
 
-  function handleLogin(newToken: string, newUser: User) {
-    sessionStorage.setItem('sp_token', newToken); setToken(newToken); setUser(newUser);
+  function handleLogin(newToken: string, newUser: User, rememberMe = false) {
+    sessionStorage.removeItem('sp_token'); localStorage.removeItem('sp_guardian_token');
+    if (newUser.role === 'guardian' && rememberMe) localStorage.setItem('sp_guardian_token', newToken);
+    else sessionStorage.setItem('sp_token', newToken);
+    setToken(newToken); setUser(newUser);
   }
 
 

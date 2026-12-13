@@ -250,3 +250,9 @@
 .public-calls-footer{display:flex;justify-content:space-between;gap:16px;padding-top:18px;border-top:1px solid #dce4ef;color:#718096;font-size:12px}
 @media(max-width:640px){.public-calls-page{padding:18px}.public-calls-header{align-items:flex-start;flex-direction:column}.public-calls-live{font-size:12px}.public-call-card{align-items:flex-start;flex-direction:column;padding:20px}.public-call-status{align-self:flex-start}.public-calls-footer{flex-direction:column;gap:6px}}
 @media(prefers-reduced-motion:reduce){.public-calls-loader{animation:none}}
+
+
+/* Cores dos estados na fila de recolhas da Portaria */
+.status.queue-status-pending{background:#eef1f4!important;color:#667085!important;border:1px solid #d8dee6!important}
+.status.queue-status-announced{background:#fff4d6!important;color:#946200!important;border:1px solid #f2d27b!important}
+.status.queue-status-at-gate{background:#e2f5ec!important;color:#08734d!important;border:1px solid #b9e2cd!important}

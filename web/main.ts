@@ -63,7 +63,8 @@ async function renderApp(){
  else renderInside();
 }
 async function loadStudents(q=''){
- const data=await api<{students:Student[]}>(`/v1/students${q?'?q='+encodeURIComponent(q):''}`);students=data.students||[];
+ const params=new URLSearchParams();if(q)params.set('q',q);if(user?.role==='admin')params.set('includeInactive','true');
+ const suffix=params.toString();const data=await api<{students:Student[]}>(`/v1/students${suffix?'?'+suffix:''}`);students=data.students||[];
 }
 function renderStudents(){
  const content=document.querySelector<HTMLDivElement>('#content')!;

@@ -161,3 +161,7 @@
 .student-suggestion small{color:#647b96;font-size:12px}
 .student-no-suggestions{color:#647b96}
 @media(max-width:640px){.association-add{grid-template-columns:1fr}.association-add .student-autocomplete{grid-column:1}.student-suggestions{max-height:180px}}
+
+.contact-list-search{display:flex;width:100%;margin:14px 0}
+.contact-list-search input{width:100%;max-width:460px;height:42px;padding:0 13px;border:1px solid #d7e1ed;border-radius:9px;background:#fff;color:#29415f;font:inherit}
+.contact-list-search input:focus{outline:2px solid rgba(47,111,170,.18);border-color:#3979b8}

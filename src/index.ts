@@ -639,7 +639,7 @@ app.get('/v1/students/:id/pickup-people',auth,role('admin','gate'),async c=>{
     SELECT ap.id,'authorized'::text,ap.full_name,ap.cc_encrypted
     FROM school_pickup.authorized_pickup_people ap
     WHERE ap.student_id=$1 AND ap.school_id=$2 AND ap.active=true
-    ORDER BY full_name`,[studentId,cl.school]);
+    ORDER BY CASE WHEN person_type='guardian' THEN 0 ELSE 1 END, full_name ASC`,[studentId,cl.school]);
   const people=await Promise.all(rows.map(async(row:any)=>({id:row.person_id,type:row.person_type,full_name:row.full_name,cc:await decryptCC(row.cc_encrypted,c.env.CC_LOOKUP_SECRET)})));
   return json(c,{people});
 });

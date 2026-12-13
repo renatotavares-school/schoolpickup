@@ -221,7 +221,9 @@
 
 /* Public calls display */
 .public-calls-page{min-height:100vh;background:#f3f6fb;color:#142238;display:flex;flex-direction:column;padding:clamp(20px,4vw,56px);box-sizing:border-box}
-.public-calls-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-bottom:26px;border-bottom:1px solid #dce4ef}
+.public-calls-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:24px;padding-bottom:26px;border-bottom:1px solid #dce4ef}
+.public-calls-header .public-wait-average{justify-self:center}
+.public-calls-header .public-calls-live{justify-self:end}
 .public-calls-brand{display:flex;align-items:center;gap:16px}
 .public-calls-mark{width:58px;height:58px;border-radius:17px;background:#173f70;color:#fff;display:grid;place-items:center}
 .public-calls-brand span{font-size:12px;letter-spacing:.14em;font-weight:800;color:#64748b}
@@ -258,7 +260,7 @@
 .public-calls-loader{width:28px;height:28px;border:3px solid #dbe5f1;border-top-color:#2865a2;border-radius:50%;animation:public-call-spin .8s linear infinite}
 @keyframes public-call-spin{to{transform:rotate(360deg)}}
 .public-calls-footer{display:flex;justify-content:space-between;gap:16px;padding-top:18px;border-top:1px solid #dce4ef;color:#718096;font-size:12px}
-@media(max-width:640px){.public-calls-page{padding:18px}.public-calls-header{align-items:flex-start;flex-direction:column}.public-calls-live{font-size:12px}.public-call-card{align-items:flex-start;flex-direction:column;padding:20px}.public-call-status{align-self:flex-start}.public-calls-footer{flex-direction:column;gap:6px}}
+@media(max-width:640px){.public-calls-page{padding:18px}.public-calls-header{display:flex;align-items:stretch;flex-direction:column}.public-calls-header .public-wait-average{width:100%;box-sizing:border-box}.public-calls-header .public-calls-live{align-self:flex-end;font-size:12px}.public-call-card{align-items:flex-start;flex-direction:column;padding:20px}.public-call-status{align-self:flex-start}.public-calls-footer{flex-direction:column;gap:6px}}
 @media(prefers-reduced-motion:reduce){.public-calls-loader{animation:none}}
 
 

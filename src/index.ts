@@ -87,7 +87,7 @@ app.post('/v1/auth/register-guardian',async c=>{
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'O registo ainda não está configurado.'},503);
   const sql=db(c.env),hash=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
-  const guardianMatches=await sql.query('SELECT id,school_id FROM school_pickup.guardians WHERE cc_lookup_hmac=$1',[hash]);
+  const guardianMatches=await sql.query('SELECT id,school_id FROM school_pickup.guardians WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
   const authorizedMatches=await sql.query('SELECT id,school_id FROM school_pickup.authorized_pickup_people WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
   const matches=[...guardianMatches,...authorizedMatches];
   if(!matches.length)return json(c,{error:'Não encontrámos este Cartão de Cidadão na relação de encarregados ou autorizados permanentes da escola. Confirma os dados com a secretaria.'},404);
@@ -103,7 +103,7 @@ app.post('/v1/auth/register-guardian',async c=>{
     const user=created[0];
     await sql.query('INSERT INTO school_pickup.password_credentials(user_id,password_salt,password_hash) VALUES($1,$2,$3)',[user.id,credentials.salt,credentials.hash]);
     await sql.query('INSERT INTO school_pickup.school_memberships(school_id,user_id) VALUES($1,$2)',[schoolId,user.id]);
-    await sql.query('UPDATE school_pickup.guardians SET user_id=$1,phone=$4 WHERE cc_lookup_hmac=$2 AND school_id=$3',[user.id,hash,schoolId,phone]);
+    await sql.query('UPDATE school_pickup.guardians SET user_id=$1,phone=$4,active=true WHERE cc_lookup_hmac=$2 AND school_id=$3',[user.id,hash,schoolId,phone]);
     await sql.query('UPDATE school_pickup.authorized_pickup_people SET user_id=$1,phone=$4 WHERE cc_lookup_hmac=$2 AND school_id=$3 AND active=true',[user.id,hash,schoolId,phone]);
     await audit(sql,schoolId,user.id,'guardian.self_registered','app_user',user.id,{email,matchedGuardianRecords:guardianMatches.length,matchedAuthorizedRecords:authorizedMatches.length});
     const ttl=Math.min(Math.max(Number(c.env.TOKEN_TTL_SECONDS||43200),300),86400);
@@ -415,7 +415,7 @@ app.post('/v1/students/import',auth,role('admin'),async c=>{
         ), guardian_upsert AS (
           INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone)
           SELECT $1,g.full_name,decode(g.cc_hash,'hex'),g.phone FROM guardian_input g
-          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone),active=true
+          ON CONFLICT(school_id,cc_lookup_hmac) DO UPDATE SET full_name=EXCLUDED.full_name,phone=COALESCE(EXCLUDED.phone,school_pickup.guardians.phone),active=true,active=true
           RETURNING id,cc_lookup_hmac
         ), guardian_links AS (
           INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label)

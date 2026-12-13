@@ -437,10 +437,12 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const handleQrDetected=useCallback(async(qrPayload:string)=>{
     setBusyId('qr-scan');
     try{
-      const result=await request<{checkedIn:boolean;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
+      const result=await request<{checkedIn:boolean;atGate?:boolean;purpose?:string;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
       setQuery('');
       await refresh('');
-      setNotice({kind:'success',text:`${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
+      setNotice({kind:'success',text:result.atGate
+        ? `${result.student.full_name} — chegada à Portaria confirmada. Estado atualizado para «Na Portaria».`
+        : `${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
       playQrFeedback(true);
     }catch(err){
       setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível validar o QR Code.'});

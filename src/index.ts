@@ -752,12 +752,26 @@ app.post('/v1/attendance/qr-check-in',auth,role('admin','gate'),async c=>{
       AND s.school_id=$2 LIMIT 1`,[hash,cl.school]);
   if(!matches.length)return json(c,{error:'QR Code inválido, revogado ou pertencente a outro estabelecimento.'},404);
   const student=matches[0];
+  // If the student has already been called, scanning the QR confirms arrival at the gate
+  // instead of recording a second school entry.
+  const arrived=await sql.query(`UPDATE school_pickup.pickup_requests
+    SET status='at_gate',at_gate_at=now()
+    WHERE id=(
+      SELECT id FROM school_pickup.pickup_requests
+      WHERE student_id=$1 AND school_id=$2 AND status='announced'
+      ORDER BY requested_at DESC LIMIT 1
+    )
+    AND status='announced'
+    RETURNING id`,[student.id,cl.school]);
+  if(arrived.length){
+    await audit(sql,cl.school,cl.sub,'pickup.at_gate_via_qr','pickup_request',arrived[0].id,{studentId:student.id});
+    return json(c,{checkedIn:false,atGate:true,student,occurredAt:new Date().toISOString(),purpose:'pickup_at_gate'});
+  }
   const presence=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1 AND school_id=$2',[student.id,cl.school]);
   if(presence[0]?.is_inside)return json(c,{error:'O aluno já tem uma entrada registada e encontra-se na escola.',student},409);
-  await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id)
-    VALUES($1,$2,'check_in',$3)`,[cl.school,student.id,cl.sub]);
+  await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id) VALUES($1,$2,'check_in',$3)`,[cl.school,student.id,cl.sub]);
   await audit(sql,cl.school,cl.sub,'student.checked_in_via_qr','student',student.id);
-  return json(c,{checkedIn:true,student,occurredAt:new Date().toISOString(),purpose:'entry_only'});
+  return json(c,{checkedIn:true,atGate:false,student,occurredAt:new Date().toISOString(),purpose:'entry_only'});
 });
 app.post('/v1/attendance/check-out',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),studentId=b.studentId;

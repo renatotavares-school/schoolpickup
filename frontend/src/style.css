@@ -177,3 +177,8 @@
 .guardian-role{background:#eaf2fb;color:#285d91}
 .authorized-role{background:#edf5ef;color:#39734b}
 @media(max-width:520px){.student-related-row{align-items:flex-start;flex-direction:column;gap:7px}}
+
+.guardian-notification-button{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.guardian-pickup-button.guardian-at-gate{background:#e8f4ec;color:#236b3a;border:1px solid #b9ddc3}
+.guardian-at-gate-message{color:#236b3a;font-weight:600}
+@media(max-width:640px){.guardian-notification-button{font-size:12px;padding:8px 10px}}

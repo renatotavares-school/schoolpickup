@@ -4,6 +4,6 @@ compatibility_date = "2026-12-03"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Replace with the exact frontend origin before production deployment.
+# Development frontend origin; replace with the Cloudflare Pages preview URL.
 APP_ORIGIN = "https://schoolpickup-web.pages.dev"
 TOKEN_TTL_SECONDS = "43200"

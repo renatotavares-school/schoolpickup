@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bell, Menu, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, QrCode, X } from 'lucide-react';
+import { BookOpen, Bell, Menu, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, FileText, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, QrCode, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -374,8 +374,10 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
 
 type PickupPerson = { id: string; type: 'guardian'|'authorized'; full_name: string; cc: string|null };
 type GateQueueItem = { id: string; student_id:string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string; pickup_person_name?: string|null; pickup_person_cc?: string|null; pickup_person_role?: string|null };
+function GateReports({token}:{token:string}){ return <div className="gate-reports"><h2>Relatórios de entradas</h2></div>; }
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+  const [activeSection,setActiveSection]=useState<'operations'|'reports'>('operations');
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [studentPage, setStudentPage] = useState(1);
@@ -646,7 +648,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
-      <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
+      <div className="nav-label">PORTARIA</div><button type="button" className={"nav-item "+(activeSection==="operations"?"active":"")} onClick={()=>{setActiveSection("operations");setMobileMenuOpen(false);}}><Users size={18}/> Operações</button><button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
@@ -691,6 +693,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
             </div>
           </div>}
         </section>
+        </>}
       </section>
     </main>
     {confirmCancel && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setConfirmCancel(null);}}><section className="modal exit-confirm-modal"><div className="modal-head"><div><p className="eyebrow">CANCELAR CHAMADA</p><h2>Cancelar pedido de recolha</h2></div><button className="icon-button" onClick={()=>setConfirmCancel(null)}><X size={19}/></button></div><p>Queres cancelar a chamada de <strong>{confirmCancel.full_name}</strong>? O aluno será retirado da fila de recolhas.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmCancel(null)}>Voltar</button><button className="primary" disabled={busyId===confirmCancel.id} onClick={()=>void cancelPickup(confirmCancel)}><X size={16}/> Confirmar cancelamento</button></div></section></div>}

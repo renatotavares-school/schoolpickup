@@ -321,7 +321,7 @@ app.patch('/v1/users/:id',auth,role('admin'),async c=>{
 
 
 app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
-  const cl=c.get('claims'),sql=db(c.env),q=c.req.query('q')||'',normalizedQ=q.normalize('NFD').replace(/[\\u0300-\\u036f]/g,''),year=c.req.query('year')||'',className=c.req.query('class')||'';
+  const cl=c.get('claims'),sql=db(c.env),q=c.req.query('q')||'',normalizedQ=q.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('pt-PT'),year=c.req.query('year')||'',className=c.req.query('class')||'';
   const includeInactive=cl.role==='admin' && c.req.query('includeInactive')==='true';
   let rows;
   if(cl.role==='guardian'){

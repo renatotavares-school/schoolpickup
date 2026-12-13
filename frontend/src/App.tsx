@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bell, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
+import { BookOpen, Bell, Menu, Check, ChevronDown, CircleAlert, Copy, Download, GraduationCap, ScanLine, LogIn, LogOut, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2, UserX, ShieldCheck, Upload, Users, Volume2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -225,6 +225,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   const [temporaryLink,setTemporaryLink]=useState('');
   const [temporaryBusy,setTemporaryBusy]=useState(false);
   const [guardianSection,setGuardianSection]=useState<'students'|'authorizations'>('students');
+  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [fixedPeople,setFixedPeople]=useState<any[]>([]);
   const [temporaryAuthorizations,setTemporaryAuthorizations]=useState<any[]>([]);
   const [authorizationLoading,setAuthorizationLoading]=useState(false);
@@ -314,14 +315,15 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
     } catch(err) {setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível pedir a recolha.'});}
     finally {setBusyId('');}
   }
-  return <div className="app-shell guardian-app">
+  return <div className={`app-shell guardian-app ${mobileMenuOpen?'mobile-menu-open':''}`}>
+    <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar guardian-sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
-      <div className="nav-label">FAMÍLIA</div><button type="button" className={guardianSection==='students'?'nav-item active':'nav-item'} onClick={()=>setGuardianSection('students')}><Users size={18}/> Os meus alunos</button><button type="button" className={guardianSection==='authorizations'?'nav-item active':'nav-item'} onClick={()=>setGuardianSection('authorizations')}><ShieldCheck size={18}/> Gestão de autorizações</button>
+      <div className="nav-label">FAMÍLIA</div><button type="button" className={guardianSection==='students'?'nav-item active':'nav-item'} onClick={()=>{setGuardianSection('students');setMobileMenuOpen(false);}}><Users size={18}/> Os meus alunos</button><button type="button" className={guardianSection==='authorizations'?'nav-item active':'nav-item'} onClick={()=>{setGuardianSection('authorizations');setMobileMenuOpen(false);}}><ShieldCheck size={18}/> Gestão de autorizações</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area guardian-main">
-      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div>{notificationPermission!=="granted"&&<button type="button" className="secondary guardian-notification-button" onClick={()=>void enableNotifications()}><Bell size={15}/> Ativar notificações</button>}<ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
+      <header className="topbar guardian-topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div>{notificationPermission!=="granted"&&<button type="button" className="secondary guardian-notification-button" onClick={()=>void enableNotifications()}><Bell size={15}/> Ativar notificações</button>}<ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
       <section className="content guardian-content">
         {notice&&<div className={`notice ${notice.kind}`} role="status">{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" aria-label="Fechar mensagem" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         {guardianSection==='students'?<><section className="guardian-section">
@@ -357,6 +359,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
 type PickupPerson = { id: string; type: 'guardian'|'authorized'; full_name: string; cc: string|null };
 type GateQueueItem = { id: string; student_id:string; status: string; source: string; requested_at: string; announced_count: number; student_number: string; full_name: string; school_year: string; class_name: string; pickup_person_name?: string|null; pickup_person_cc?: string|null; pickup_person_role?: string|null };
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
+  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [studentPage, setStudentPage] = useState(1);
@@ -606,14 +609,15 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${mobileMenuOpen?'mobile-menu-open':''}`}>
+    <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">PORTARIA</div><div className="nav-item active"><Users size={18}/> Operações</div>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <div className="stats-grid gate-stats">
@@ -693,6 +697,7 @@ function App() {
   const [editingContact,setEditingContact]=useState<Contact|null>(null);
   const [showContactForm,setShowContactForm]=useState(false);
   const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'>('students');
+  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [contactForm,setContactForm]=useState({fullName:'',cc:'',phone:'',associations:[] as {studentId:string;role:'guardian'|'authorized'}[]});
   const [contactSearch,setContactSearch]=useState('');
   const [newContactStudent,setNewContactStudent]=useState('');
@@ -969,17 +974,18 @@ function App() {
   if (user.role === 'gate') return <GateDashboard token={token} user={user} logout={logout} />;
   if (user.role === 'guardian') return <GuardianDashboard token={token} user={user} logout={logout} />;
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${mobileMenuOpen?'mobile-menu-open':''}`}>
+    <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
       <div className="nav-label">GESTÃO</div>
-      <button type="button" className={"nav-item "+(activeSection==="students"?"active":"")} onClick={()=>setActiveSection("students")}><GraduationCap size={18}/> Gestão de alunos</button>
-      <button type="button" className={"nav-item "+(activeSection==="gate"?"active":"")} onClick={()=>setActiveSection("gate")}><LogIn size={18}/> Utilizadores de Portaria</button>
-      <button type="button" className={"nav-item "+(activeSection==="contacts"?"active":"")} onClick={()=>setActiveSection("contacts")}><Users size={18}/> Encarregados e autorizados</button>
+      <button type="button" className={"nav-item "+(activeSection==="students"?"active":"")} onClick={()=>{setActiveSection("students");setMobileMenuOpen(false);}}><GraduationCap size={18}/> Gestão de alunos</button>
+      <button type="button" className={"nav-item "+(activeSection==="gate"?"active":"")} onClick={()=>{setActiveSection("gate");setMobileMenuOpen(false);}}><LogIn size={18}/> Utilizadores de Portaria</button>
+      <button type="button" className={"nav-item "+(activeSection==="contacts"?"active":"")} onClick={()=>{setActiveSection("contacts");setMobileMenuOpen(false);}}><Users size={18}/> Encarregados e autorizados</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':'Gestão de encarregados e autorizados'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':'Gestão de encarregados e autorizados'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         {activeSection==='students'&&<><div className="stats-grid">

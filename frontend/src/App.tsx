@@ -380,7 +380,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [quickExitPersonId,setQuickExitPersonId]=useState('');
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
   const [showQrScanner,setShowQrScanner]=useState(false);
-  const [showRefreshInfo,setShowRefreshInfo]=useState(false);
   const studentSearchRef = useRef<HTMLInputElement>(null);
   const focusStudentSearch = useCallback(() => {
     window.setTimeout(() => studentSearchRef.current?.focus(), 0);
@@ -622,13 +621,13 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div><button type="button" className="gate-refresh-dot" title="Atualização automática a cada 15 segundos" aria-label="Atualização automática a cada 15 segundos"><i/></button>
+</header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
-          <div className="stat-card refresh-stat-card"><span>Atualização</span><div className="refresh-indicator-wrap"><button type="button" className="refresh-indicator" aria-label="Detalhes da atualização automática" aria-expanded={showRefreshInfo} onClick={()=>setShowRefreshInfo(value=>!value)}><i/></button>{showRefreshInfo&&<div className="refresh-info-popover">Atualização automática a cada 15 segundos.</div>}</div></div>
         </div>
 <div className="gate-qr-top"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button></div>
         <section className="panel gate-panel queue-panel">

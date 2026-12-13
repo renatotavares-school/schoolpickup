@@ -424,3 +424,9 @@
  .app-shell:has(.gate-panel) .topbar{align-items:center}
 }
 @media(prefers-reduced-motion:reduce){.app-shell.mobile-menu-open>.sidebar,.app-shell:not(.mobile-menu-open)>.sidebar,.guardian-app.mobile-menu-open>.guardian-sidebar,.guardian-app:not(.mobile-menu-open)>.guardian-sidebar{transition:none}}
+
+/* Temporary authorization link controls */
+.temporary-auth-link{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;width:100%}
+.temporary-auth-link input{flex:1 1 260px;min-width:0;width:100%}
+.temporary-auth-link button{white-space:nowrap;flex:0 0 auto}
+@media(max-width:650px){.temporary-auth-link{align-items:stretch}.temporary-auth-link input{flex-basis:100%}.temporary-auth-link button{flex:1 1 auto;justify-content:center}}

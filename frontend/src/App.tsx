@@ -72,17 +72,31 @@ function ProfileSettings({token,user,onUpdated}:{token:string;user:User;onUpdate
   return <><button type="button" className="secondary profile-settings-button" onClick={()=>setOpen(true)}><Pencil size={15}/> Os meus dados</button>{open&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">A MINHA CONTA</p><h2>Dados de acesso</h2></div><button className="icon-button" onClick={()=>setOpen(false)}><X size={19}/></button></div><form className="student-form" onSubmit={save}><label>Nome<input value={user.name} disabled/></label><label>Email<input value={user.email||'—'} disabled/></label><label>Telemóvel<input type="tel" autoComplete="tel" value={phone.replace(/^\+?351/, '').replace(/\D/g, '')} onChange={e=>setPhone(e.target.value.replace(/\D/g, '').slice(0,9))} placeholder="9xx xxx xxx" required/></label><p className="muted">O telemóvel também pode ser utilizado para iniciar sessão, juntamente com a tua password.</p>{error&&<div className="notice error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancelar</button><button className="primary" disabled={busy}><Check size={16}/>{busy?'A guardar…':'Guardar'}</button></div></form></section></div>}</>;
 }
 
-type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;pickup_pending?:boolean};
+type GuardianStudent = {id:string;student_number:string;full_name:string;school_year:string;class_name:string;pickup_pending?:boolean;pickup_status?:string|null};
 function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()=>void}) {
   const [students,setStudents]=useState<GuardianStudent[]>([]);
   const [busyId,setBusyId]=useState('');
   const [notice,setNotice]=useState<Notice|null>(null);
   const [loading,setLoading]=useState(true);
+  const previousPickupStatus=useRef<Record<string,string|null>>({});
+  const initialGuardianLoad=useRef(true);
+  const [notificationPermission,setNotificationPermission]=useState<NotificationPermission>(()=>typeof Notification==='undefined'?'denied':Notification.permission);
   const refresh=useCallback(async(silent=false)=>{
     if(!silent)setLoading(true);
     try {
       const data=await request<{students:GuardianStudent[]}>('/v1/students',token);
-      setStudents(data.students||[]);
+      const nextStudents=data.students||[];
+      if(!initialGuardianLoad.current){
+        for(const student of nextStudents){
+          if(student.pickup_status==='at_gate'&&previousPickupStatus.current[student.id]&&previousPickupStatus.current[student.id]!=='at_gate'&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
+            const notification=new Notification('Aluno na Portaria',{body:student.full_name+' está pronto para ser recolhido.',tag:'pickup-at-gate-'+student.id});
+            notification.onclick=()=>window.focus();
+          }
+        }
+      }
+      previousPickupStatus.current=Object.fromEntries(nextStudents.map(student=>[student.id,student.pickup_status||null]));
+      initialGuardianLoad.current=false;
+      setStudents(nextStudents);
     } catch(err) {
       const message=err instanceof Error?err.message:'Não foi possível carregar os alunos.';
       setNotice({kind:'error',text:message});
@@ -90,6 +104,12 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
     } finally {setLoading(false);}
   },[token,logout]);
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>{void refresh(true);},15000);return ()=>window.clearInterval(timer);},[refresh]);
+  async function enableNotifications(){
+    if(typeof Notification==='undefined'){setNotice({kind:'error',text:'Este navegador não suporta notificações. Podes continuar a consultar o estado na aplicação.'});return;}
+    const permission=await Notification.requestPermission();
+    setNotificationPermission(permission);
+    setNotice({kind:permission==='granted'?'success':'error',text:permission==='granted'?'Notificações ativadas neste dispositivo.':'As notificações não foram autorizadas neste dispositivo.'});
+  }
   async function pickup(student:GuardianStudent) {
     setBusyId(student.id);
     setNotice(null);
@@ -107,7 +127,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
       <div className="sidebar-bottom"><div className="avatar">{(user.name||'E').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name}</strong><span>Encarregado / autorizado</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area guardian-main">
-      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
+      <header className="topbar guardian-topbar"><div><p className="eyebrow">ÁREA DA FAMÍLIA</p><h1>Olá, {(user.name||'').trim().split(/\s+/)[0]||'bem-vindo(a)'}</h1><p className="guardian-subtitle">Escolhe o aluno para quem pretendes pedir a recolha.</p></div><div className="top-actions"><div className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</div>{notificationPermission!=="granted"&&<button type="button" className="secondary guardian-notification-button" onClick={()=>void enableNotifications()}><Bell size={15}/> Ativar notificações</button>}<ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/></div></header>
       <section className="content guardian-content">
         {notice&&<div className={`notice ${notice.kind}`} role="status">{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" aria-label="Fechar mensagem" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         <section className="guardian-section">
@@ -118,7 +138,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
           {loading?<div className="guardian-loading"><span className="loading-dot"/><span>A carregar os teus alunos…</span></div>:students.length?<div className="guardian-student-grid">{students.map(student=><article className="guardian-student-card" key={student.id}>
             <div className="guardian-student-top"><div className="guardian-student-icon"><GraduationCap size={23}/></div><div className="guardian-student-identity"><h3>{student.full_name}</h3><p>N.º {student.student_number}</p></div></div>
             <div className="guardian-student-meta"><span><small>Ano</small><strong>{student.school_year}</strong></span><span><small>Turma</small><strong>{student.class_name}</strong></span></div>
-            <button className={student.pickup_pending?"secondary guardian-pickup-button guardian-pickup-pending":"primary guardian-pickup-button"} disabled={busyId!==''||!!student.pickup_pending} onClick={()=>void pickup(student)}>{student.pickup_pending?<Check size={19}/>:<Megaphone size={19}/>}{busyId===student.id?'A enviar pedido…':student.pickup_pending?'Pedido realizado — em espera':'Pedir recolha deste aluno'}</button>{student.pickup_pending&&<p className="guardian-pickup-status">A Portaria já recebeu o pedido. O botão ficará disponível novamente após a conclusão da recolha.</p>}
+            <button className={student.pickup_pending?"secondary guardian-pickup-button guardian-pickup-pending":"primary guardian-pickup-button"} disabled={busyId!==''||!!student.pickup_pending} onClick={()=>void pickup(student)}>{student.pickup_status==='at_gate'?<Check size={19}/>:student.pickup_pending?<Check size={19}/>:<Megaphone size={19}/>}{busyId===student.id?'A enviar pedido…':student.pickup_status==='at_gate'?'Aluno na Portaria — pronto a recolher':student.pickup_pending?'Pedido realizado — em espera':'Pedir recolha deste aluno'}</button>{student.pickup_status==='at_gate'?<p className="guardian-pickup-status guardian-at-gate-message">O aluno já está na Portaria e está pronto para ser recolhido.</p>:student.pickup_pending&&<p className="guardian-pickup-status">A Portaria já recebeu o pedido. O botão ficará disponível novamente após a conclusão da recolha.</p>}
           </article>)}</div>:<div className="guardian-empty"><Users size={28}/><h3>Não existem alunos associados</h3><p>Não encontrámos alunos associados à tua identificação. Contacta a secretaria do Colégio do Sardão para confirmar os teus dados.</p></div>}
         </section>
         <div className="guardian-help"><ShieldCheck size={17}/><p>Seleciona o botão do aluno que pretendes que a Portaria prepare para recolha. Se tiveres vários alunos, cada pedido é feito individualmente.</p></div>
@@ -183,7 +203,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   }, [refresh]);
   useEffect(() => {
     const timer = window.setInterval(async () => {
-      const activeQueue = queueRef.current;
+      const activeQueue = queueRef.current.filter(item=>item.status!=='at_gate');
       if (!activeQueue.length || repeatBusyRef.current) return;
       repeatBusyRef.current = true;
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -287,6 +307,16 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
+  async function confirmAtGate(item:GateQueueItem){
+    setBusyId(item.id);
+    try{
+      await request(`/v1/pickups/${item.id}/at-gate`,token,{method:'POST'});
+      setNotice({kind:'success',text:`${item.full_name} confirmado(a) Na Portaria.`});
+      await refresh();
+    }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível confirmar a presença na Portaria.'});}
+    finally{setBusyId('');}
+  }
+
   async function cancelPickup(item: GateQueueItem) {
     setBusyId(item.id);
     try {
@@ -345,7 +375,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         <section className="panel gate-panel queue-panel">
           <div className="panel-heading"><div><h2>Fila de recolhas</h2><p>Chama os alunos e confirma a entrega à pessoa autorizada.</p></div></div>
           <div className="table-wrap"><table><thead><tr><th>Pedido</th><th>Aluno</th><th>Ano / Turma</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
-            {queue.length ? queue.map(item=><tr key={item.id}><td>{new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</td><td className="student-name">{item.full_name}<small className="queue-number">N.º {item.student_number}</small></td><td>{item.school_year} / {item.class_name}</td><td><span className={`status ${item.status==='announced'?'present':'absent'}`}>{item.status==='announced'?'Chamado':'Pendente'}</span></td><td><div className="gate-actions"><button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={14}/> Chamar</button><button className="primary small-action" disabled={busyId===item.id} onClick={()=>setConfirmExit(item)}><Check size={14}/> Confirmar saída</button><button className="secondary small-action cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={14}/> Cancelar chamada</button></div></td></tr>) : <tr><td colSpan={5} className="empty">Não existem pedidos de recolha pendentes.</td></tr>}
+            {queue.length ? queue.map(item=><tr key={item.id}><td>{new Date(item.requested_at).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}</td><td className="student-name">{item.full_name}<small className="queue-number">N.º {item.student_number}</small></td><td>{item.school_year} / {item.class_name}</td><td><span className={`status ${item.status==='at_gate'?'present':item.status==='announced'?'present':'absent'}`}>{item.status==='at_gate'?'Na Portaria':item.status==='announced'?'Chamado':'Pendente'}</span></td><td><div className="gate-actions">{item.status==='announced'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void confirmAtGate(item)}><Check size={14}/> Na Portaria</button>}{item.status!=='at_gate'&&<button className="secondary small-action" disabled={busyId===item.id} onClick={()=>void announce(item)}><Volume2 size={14}/> Chamar</button>}<button className="primary small-action" disabled={busyId===item.id} onClick={()=>setConfirmExit(item)}><Check size={14}/> Confirmar saída</button><button className="secondary small-action cancel-pickup" disabled={busyId===item.id} onClick={()=>setConfirmCancel(item)}><X size={14}/> Cancelar chamada</button></div></td></tr>) : <tr><td colSpan={5} className="empty">Não existem pedidos de recolha pendentes.</td></tr>}
           </tbody></table></div>
         </section>
       </section>

@@ -171,7 +171,11 @@ app.get('/v1/contacts',auth,role('admin'),async c=>{
 });
 app.get('/v1/contact-students',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
-  const rows=await sql.query('SELECT id,student_number,full_name,school_year,class_name FROM school_pickup.students WHERE school_id=$1 AND active=true ORDER BY full_name',[cl.school]);
+  const rows=await sql.query(`SELECT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
+    (SELECT count(DISTINCT sg.guardian_id)::int FROM school_pickup.student_guardians sg
+      JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+      WHERE sg.student_id=s.id AND g.active=true) AS guardian_count
+    FROM school_pickup.students s WHERE s.school_id=$1 AND s.active=true ORDER BY s.full_name`,[cl.school]);
   return json(c,{students:rows});
 });
 app.post('/v1/contacts',auth,role('admin'),async c=>{
@@ -195,6 +199,12 @@ app.post('/v1/contacts',auth,role('admin'),async c=>{
   try{
     const guardianAssociations=associations.filter((x:any)=>x.role==='guardian').map((x:any)=>x.studentId);
     const authorizedAssociations=associations.filter((x:any)=>x.role==='authorized').map((x:any)=>x.studentId);
+    for(const studentId of guardianAssociations){
+      const count=await sql.query(`SELECT count(DISTINCT sg.guardian_id)::int AS total FROM school_pickup.student_guardians sg
+        JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+        WHERE sg.student_id=$1 AND g.active=true`,[studentId]);
+      if(Number(count[0]?.total||0)>=2)return json(c,{error:'Este aluno já tem dois encarregados de educação. Só podes associar pessoas autorizadas.'},409);
+    }
     if(guardianAssociations.length){
       const g=await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,cc_lookup_hmac,phone,active) VALUES($1,$2,$3,$4,true) RETURNING id',[cl.school,fullName,hash,phone]);
       await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[guardianAssociations,g[0].id]);
@@ -233,6 +243,13 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
     const linkedUserId=guardianRows[0]?.user_id||authorizedRows[0]?.user_id||null;
     const guardianAssociations=associations.filter((x:any)=>x.role==='guardian').map((x:any)=>x.studentId);
     const authorizedAssociations=associations.filter((x:any)=>x.role==='authorized').map((x:any)=>x.studentId);
+    const currentGuardianIds=guardianRows.map((x:any)=>x.id);
+    for(const studentId of guardianAssociations){
+      const count=await sql.query(`SELECT count(DISTINCT sg.guardian_id)::int AS total FROM school_pickup.student_guardians sg
+        JOIN school_pickup.guardians g ON g.id=sg.guardian_id
+        WHERE sg.student_id=$1 AND g.active=true AND NOT (sg.guardian_id=ANY($2::uuid[]))`,[studentId,currentGuardianIds]);
+      if(Number(count[0]?.total||0)>=2)return json(c,{error:'Este aluno já tem dois encarregados de educação. Só podes associar pessoas autorizadas.'},409);
+    }
     if(guardianAssociations.length){
       let guardianId=guardianRows[0]?.id;
       if(guardianId)await sql.query('UPDATE school_pickup.guardians SET full_name=$3,phone=$4,cc_lookup_hmac=$5,active=true WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,fullName,phone,newHash]);

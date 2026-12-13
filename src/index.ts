@@ -525,7 +525,7 @@ app.post('/v1/pickups/:id/cancel',auth,role('admin','gate'),async c=>{
 app.post('/v1/pickups/:id/complete',auth,role('admin','gate'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const r=await sql.query(`UPDATE school_pickup.pickup_requests SET status='completed',completed_at=now()
-    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
+    WHERE id=$1 AND school_id=$2 AND status IN ('pending','announced','at_gate') RETURNING id,student_id`,[c.req.param('id'),cl.school]);
   if(!r.length)return json(c,{error:'Chamada não encontrada.'},404);
   await sql.query(`INSERT INTO school_pickup.attendance_events(school_id,student_id,event_type,recorded_by_user_id)
     VALUES($1,$2,'check_out',$3)`,[cl.school,r[0].student_id,cl.sub]);

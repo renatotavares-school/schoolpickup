@@ -179,7 +179,9 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
   const includeInactive=cl.role==='admin' && c.req.query('includeInactive')==='true';
   let rows;
   if(cl.role==='guardian'){
-    rows=await sql.query(`SELECT DISTINCT s.id,s.student_number,s.full_name,s.school_year,s.class_name
+    rows=await sql.query(`SELECT DISTINCT s.id,s.student_number,s.full_name,s.school_year,s.class_name,
+      EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr
+        WHERE pr.student_id=s.id AND pr.school_id=s.school_id AND pr.status IN ('pending','announced')) AS pickup_pending
       FROM school_pickup.students s
       LEFT JOIN school_pickup.student_guardians sg ON sg.student_id=s.id
       LEFT JOIN school_pickup.guardians g ON g.id=sg.guardian_id AND g.user_id=$2
@@ -329,6 +331,12 @@ app.post('/v1/pickups',auth,role('admin','gate','guardian'),async c=>{
   }
   const inside=await sql.query('SELECT is_inside FROM school_pickup.student_presence WHERE student_id=$1',[b.studentId]);
   if(!inside.length||!inside[0].is_inside)return json(c,{error:'O aluno não está registado como estando na escola.'},409);
+  if(cl.role==='guardian'){
+    const activeRequest=await sql.query(`SELECT id,status,requested_at FROM school_pickup.pickup_requests
+      WHERE school_id=$1 AND student_id=$2 AND status IN ('pending','announced')
+      ORDER BY requested_at DESC LIMIT 1`,[cl.school,b.studentId]);
+    if(activeRequest.length)return json(c,{request:activeRequest[0],alreadyPending:true});
+  }
   const source=cl.role==='guardian'?'guardian_app':'gate';
   const r=await sql.query(`INSERT INTO school_pickup.pickup_requests(school_id,student_id,requested_by_user_id,source)
     VALUES($1,$2,$3,$4) RETURNING id,status,requested_at`,[cl.school,b.studentId,cl.sub,source]);

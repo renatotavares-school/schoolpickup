@@ -392,7 +392,7 @@ app.patch('/v1/guardian/authorized-people/:id',auth,role('guardian'),async c=>{
 });
 app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),sql=db(c.env);
- const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.phone,a.valid_on,a.used_at,a.revoked_at,a.created_at,a.token_encrypted,
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.phone,TO_CHAR(a.valid_on,'YYYY-MM-DD') AS valid_on,a.used_at,a.revoked_at,a.created_at,a.token_encrypted,
   json_agg(json_build_object('id',s.id,'full_name',s.full_name,'school_year',s.school_year,'class_name',s.class_name) ORDER BY s.full_name) AS students
   FROM school_pickup.pickup_authorizations a
   JOIN school_pickup.guardians g ON g.id=a.created_by_guardian_id
@@ -454,7 +454,7 @@ app.post('/v1/temporary-authorizations',auth,role('guardian'),async c=>{
 app.get('/v1/temporary-authorizations/public/:token',async c=>{
  const token=String(c.req.param('token')||'');if(token.length<30)return json(c,{error:'Link de autorização inválido.'},400);
  const sql=db(c.env),hash=await qrTokenHash(token);
- const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,a.valid_on,a.revoked_at,a.used_at,a.expires_at,s.id AS student_id,s.full_name AS student_name,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND s.active=true AND (a.expires_at IS NULL OR a.expires_at>now()) ORDER BY s.full_name`,[hash]);
+ const rows=await sql.query(`SELECT a.id,a.third_party_name AS full_name,TO_CHAR(a.valid_on,'YYYY-MM-DD') AS valid_on,a.revoked_at,a.used_at,a.expires_at,s.id AS student_id,s.full_name AS student_name,s.school_year,s.class_name FROM school_pickup.pickup_authorizations a LEFT JOIN school_pickup.pickup_authorization_students x ON x.authorization_id=a.id JOIN school_pickup.students s ON s.id=COALESCE(x.student_id,a.student_id) WHERE a.token_hash=$1 AND s.active=true AND (a.expires_at IS NULL OR a.expires_at>now()) ORDER BY s.full_name`,[hash]);
  if(!rows.length||rows[0].revoked_at)return json(c,{error:'Esta autorização não existe ou foi revogada.'},404);
  if(rows[0].used_at)return json(c,{error:'Esta autorização já foi utilizada.'},410);
  const authorizedDate=String(rows[0].valid_on).slice(0,10),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});

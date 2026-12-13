@@ -380,6 +380,8 @@ function App() {
   const [editingGateUser, setEditingGateUser] = useState<GateUser|null>(null);
   const [contacts,setContacts]=useState<Contact[]>([]);
   const [contactListQuery,setContactListQuery]=useState('');
+  const [contactPage,setContactPage]=useState(1);
+  const [contactsPerPage,setContactsPerPage]=useState(10);
   const [contactStudents,setContactStudents]=useState<ContactStudent[]>([]);
   const [editingContact,setEditingContact]=useState<Contact|null>(null);
   const [showContactForm,setShowContactForm]=useState(false);
@@ -445,6 +447,12 @@ function App() {
       setNotice({kind:'success',text:'Pessoa criada e associada aos alunos selecionados.'});setShowContactForm(false);setContactForm({fullName:'',cc:'',phone:'',associations:[]});await loadContacts(token);
     }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível criar a pessoa.'});}
   }
+
+  const filteredContacts=contacts.filter(contact=>{const q=contactListQuery.trim().toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');if(!q)return true;const name=contact.full_name.toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');const phone=(contact.phone||'').replace(/\\D/g,'');const phoneQuery=q.replace(/\\D/g,'');return name.includes(q)||(phoneQuery.length>0&&phone.includes(phoneQuery));});
+  const contactPageCount=Math.max(1,Math.ceil(filteredContacts.length/contactsPerPage));
+  const visibleContacts=filteredContacts.slice((contactPage-1)*contactsPerPage,contactPage*contactsPerPage);
+  useEffect(()=>{setContactPage(1);},[contactListQuery,contactsPerPage]);
+  useEffect(()=>{if(contactPage>contactPageCount)setContactPage(contactPageCount);},[contactPage,contactPageCount]);
 
   const filteredCount = students.length;
   const adminStudentPageCount=Math.max(1,Math.ceil(students.length/adminStudentsPerPage));
@@ -685,13 +693,13 @@ function App() {
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Estado</th><th>Ação</th></tr></thead><tbody>
             {gateUsers.length ? gateUsers.map(gateUser=><tr key={gateUser.id}><td className="student-name">{gateUser.full_name}</td><td>{gateUser.email}</td><td>{formatPhoneDisplay(gateUser.phone)}</td><td><span className={gateUser.active ? "status present" : "status absent"}>{gateUser.active ? "Ativo" : "Inativo"}</span></td><td><button className="secondary small-action" onClick={()=>setEditingGateUser(gateUser)}>Editar</button><button className="secondary small-action" onClick={()=>void toggleGateUser(gateUser)}>{gateUser.active ? "Desativar" : "Reativar"}</button></td></tr>) : <tr><td colSpan={5} className="empty">Ainda não existem utilizadores da Portaria.</td></tr>}
           </tbody></table></div>
+          <div className="table-footer admin-student-pagination"><span>{filteredContacts.length?((contactPage-1)*contactsPerPage+1):0}–{Math.min(contactPage*contactsPerPage,filteredContacts.length)} de {filteredContacts.length} pessoas</span><div className="pagination-controls"><label>Mostrar <select value={contactsPerPage} onChange={e=>setContactsPerPage(Number(e.target.value))}><option value={10}>10</option><option value={50}>50</option><option value={100}>100</option></select> linhas</label><button type="button" className="secondary small-action" disabled={contactPage<=1} onClick={()=>setContactPage(p=>p-1)}>Anterior</button><span>Página {contactPage} de {contactPageCount}</span><button type="button" className="secondary small-action" disabled={contactPage>=contactPageCount} onClick={()=>setContactPage(p=>p+1)}>Seguinte</button></div></div>
         </section>}
         {user.role==='admin'&&activeSection==='contacts'&&<section className="panel gate-users-panel">
           <div className="panel-heading"><div><h2>Encarregados de educação e autorizados</h2><p>Gere os dados pessoais, perfis e associação de cada pessoa aos alunos.</p></div><button className="primary" onClick={()=>{setShowContactForm(true);setContactSearch('');setNewContactStudent('');setNewContactRole('guardian');}}><Plus size={16}/> Nova pessoa</button></div>
           <div className="contact-list-search"><input type="search" value={contactListQuery} onChange={e=>setContactListQuery(e.target.value)} placeholder="Pesquisar por nome ou telemóvel..." aria-label="Pesquisar encarregados e pessoas autorizadas por nome ou telemóvel"/></div>
           <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Alunos associados</th><th>Telemóvel</th><th>Ação</th></tr></thead><tbody>
-            {contacts.filter(contact=>{const q=contactListQuery.trim().toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(!q)return true;const name=contact.full_name.toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\u0300-\u036f]/g,'');const phone=(contact.phone||'').replace(/\D/g,'');const phoneQuery=q.replace(/\D/g,'');return name.includes(q)||(phoneQuery.length>0&&phone.includes(phoneQuery));}).length?contacts.filter(contact=>{const q=contactListQuery.trim().toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(!q)return true;const name=contact.full_name.toLocaleLowerCase('pt-PT').normalize('NFD').replace(/[\u0300-\u036f]/g,'');const phone=(contact.phone||'').replace(/\D/g,'');const phoneQuery=q.replace(/\D/g,'');return name.includes(q)||(phoneQuery.length>0&&phone.includes(phoneQuery));}).map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{formatPhoneDisplay(contact.phone)}</td><td><button className="secondary small-action" onClick={()=>{setEditingContact({...contact,cc:''} as any);setContactSearch('');setNewContactStudent('');setNewContactRole('guardian');}}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">{contacts.length?'Não foram encontradas pessoas para esta pesquisa.':'Ainda não existem pessoas registadas.'}</td></tr>}
-          </tbody></table></div>
+            {visibleContacts.length?visibleContacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{formatPhoneDisplay(contact.phone)}</td><td><button className="secondary small-action" onClick={()=>{setEditingContact({...contact,cc:''} as any);setContactSearch('');setNewContactStudent('');setNewContactRole('guardian');}}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">{contacts.length?'Não foram encontradas pessoas para esta pesquisa.':'Ainda não existem pessoas registadas.'}</td></tr>}</tbody></table></div>
         </section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>

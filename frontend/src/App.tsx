@@ -380,7 +380,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [quickExitPersonId,setQuickExitPersonId]=useState('');
   const [confirmCancel, setConfirmCancel] = useState<GateQueueItem | null>(null);
   const [showQrScanner,setShowQrScanner]=useState(false);
-  const [showRefreshInfo,setShowRefreshInfo]=useState(false);
   const studentSearchRef = useRef<HTMLInputElement>(null);
   const focusStudentSearch = useCallback(() => {
     window.setTimeout(() => studentSearchRef.current?.focus(), 0);
@@ -628,7 +627,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>
-          <div className="stat-card refresh-stat-card"><span>Atualização</span><div className="refresh-indicator-wrap"><button type="button" className="refresh-indicator" aria-label="Detalhes da atualização automática" aria-expanded={showRefreshInfo} onClick={()=>setShowRefreshInfo(value=>!value)}><i/></button>{showRefreshInfo&&<div className="refresh-info-popover">Atualização automática a cada 15 segundos.</div>}</div></div>
         </div>
 <div className="gate-qr-top"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button></div>
         <section className="panel gate-panel queue-panel">

@@ -411,7 +411,7 @@ app.get('/v1/guardian/temporary-authorizations',auth,role('guardian'),async c=>{
   WHERE a.school_id=$1 AND g.user_id=$2 AND g.active=true
   GROUP BY a.id ORDER BY a.valid_on DESC,a.created_at DESC`,[cl.school,cl.sub]);
  const today=await sql.query("SELECT (now() AT TIME ZONE 'Europe/Lisbon')::date::text AS today");
- return json(c,{authorizations:await Promise.all(rows.map(async(r:any)=>({...r, url:r.token_encrypted?c.env.APP_ORIGIN.replace(/\\/$/,'')+'/autorizacao-temporaria/'+await decryptQrToken(r.token_encrypted,c.env.QR_TOKEN_SECRET):null, status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'})))});
+ return json(c,{authorizations:await Promise.all(rows.map(async(r:any)=>({...r, url:r.token_encrypted?c.env.APP_ORIGIN.replace(/\/$/,'')+'/autorizacao-temporaria/'+await decryptQrToken(r.token_encrypted,c.env.QR_TOKEN_SECRET):null, status:r.revoked_at?'revogada':r.used_at?'utilizada':String(r.valid_on).slice(0,10)<today[0].today?'expirada':'válida'})))});
 });
 app.patch('/v1/guardian/temporary-authorizations/:id',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),id=c.req.param('id'),sql=db(c.env);

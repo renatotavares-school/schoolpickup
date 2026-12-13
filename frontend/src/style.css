@@ -471,3 +471,28 @@
 .student-qr-display span{font-size:12px;color:#71849a}
 
 .gate-reports{display:grid;gap:18px}.gate-reports-intro{display:flex;align-items:center;justify-content:space-between;gap:16px}.gate-reports-intro h2{font:800 22px Manrope;color:#173b5b;margin:0}.gate-reports-intro p:not(.eyebrow){font-size:12px;color:#8293a4;margin:7px 0 0}.gate-reports-intro .eyebrow{margin:0 0 7px}.gate-report-panel{padding-bottom:0}.gate-report-panel .panel-heading{align-items:center}.gate-report-panel .panel-heading .primary{white-space:nowrap}.gate-report-total{display:flex;align-items:baseline;gap:7px;margin:20px 0 12px}.gate-report-total strong{font:800 27px Manrope;color:#173b5b}.gate-report-total span{font-size:11px;color:#8293a4}@media(max-width:650px){.gate-reports-intro{align-items:flex-start}.gate-reports-intro h2{font-size:19px}.gate-report-panel .panel-heading{align-items:flex-start}.gate-report-panel .panel-heading .primary{width:100%}.gate-report-panel table{min-width:520px}}
+
+
+/* Ecrã público de chamadas: duas zonas verticais e contador compacto. */
+.public-calls-content{max-width:1800px;padding:clamp(14px,2.2vh,26px) 0;display:flex;flex-direction:column;min-height:0}
+.public-calls-count{min-height:42px;margin:0 0 16px;text-align:center;font-size:clamp(23px,2.5vw,34px);line-height:1.15;font-weight:850;color:#17243d}
+.public-calls-columns{display:grid;grid-template-columns:1fr 1fr;gap:22px;flex:1;min-height:0}
+.public-calls-column{min-width:0;padding:18px;background:#fff;border:1px solid #dfe7f1;border-radius:16px;box-shadow:0 8px 26px #17365b0b}
+.public-calls-column>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px 14px;margin-bottom:14px;border-bottom:1px solid #e6edf4}
+.public-calls-column>header h2{margin:0;font-size:clamp(19px,2vw,26px);font-weight:850;color:#263950}
+.public-calls-column>header>span{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;border-radius:99px;background:#fff4d6;color:#946200;font-weight:850}
+.public-calls-column.at-gate>header>span{background:#e2f5ec;color:#08734d}
+.public-calls-column-list{display:grid;grid-template-columns:1fr;align-content:start;gap:12px}
+.public-calls-column .public-call-card{padding:17px 19px;border:1px solid #f2d27b;border-left:6px solid #eab308;border-radius:12px;background:#fffaf0;box-shadow:none}
+.public-calls-column.at-gate .public-call-card{border-color:#b9e2cd;border-left-color:#159568;background:#f5fbf7}
+.public-calls-column .public-call-student{gap:5px}
+.public-calls-column .public-call-student strong{font-size:clamp(21px,2.1vw,30px)}
+.public-calls-column .public-call-student span{font-size:14px}
+.public-calls-column-empty{padding:28px 12px;text-align:center;color:#8293a4;font-size:14px}
+@media(max-width:760px){
+ .public-calls-content{padding:16px 0}
+ .public-calls-columns{grid-template-columns:1fr;gap:14px}
+ .public-calls-column{padding:14px}
+ .public-calls-count{margin-bottom:12px}
+ .public-calls-column .public-call-card{padding:14px}
+}

@@ -47,7 +47,10 @@ Para publicar:
 - GET /v1/pickups
 - POST /v1/pickups/:id/announce
 - POST /v1/pickups/:id/complete
-- GET /v1/students/:id/qr (gera na primeira consulta e devolve o QR pessoal do aluno a utilizadores autorizados)\n- POST /v1/students/:id/qr/revoke (revogação administrativa; a próxima consulta gera um novo QR)\n- POST /v1/attendance/qr-check-in (leitura de QR do aluno; apenas entrada)\n- POST /v1/attendance/check-in
+- GET /v1/students/:id/qr (gera na primeira consulta e devolve o QR pessoal do aluno a utilizadores autorizados)
+- POST /v1/students/:id/qr/revoke (revogação administrativa; a próxima consulta gera um novo QR)
+- POST /v1/attendance/qr-check-in (leitura de QR do aluno; apenas entrada)
+- POST /v1/attendance/check-in
 - GET /v1/attendance/inside
 - GET /v1/audit
 

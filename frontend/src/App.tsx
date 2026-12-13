@@ -56,26 +56,59 @@ function StudentQrPanel({token,student}:{token:string;student:Student}) {
 function GateQrScanner({onDetected,onClose}:{onDetected:(payload:string)=>void;onClose:()=>void}) {
   const [cameraError,setCameraError]=useState('');
   const [starting,setStarting]=useState(true);
+  const [detected,setDetected]=useState(false);
+  const onDetectedRef=useRef(onDetected);
+  onDetectedRef.current=onDetected;
+  const handledRef=useRef(false);
   useEffect(()=>{
     let cancelled=false;
     const scanner=new Html5Qrcode('gate-qr-reader');
     void scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:240,height:240},aspectRatio:1},
       async decodedText=>{
-        try{await scanner.stop();}catch{}
-        onDetected(decodedText);
+        if(handledRef.current)return;
+        handledRef.current=true;
+        setDetected(true);
+        try{if(scanner.isScanning)await scanner.stop();}catch{}
+        if(!cancelled)onDetectedRef.current(decodedText);
       },()=>{}).then(()=>{if(!cancelled)setStarting(false);}).catch(err=>{
         if(!cancelled){setStarting(false);setCameraError(err instanceof Error?err.message:'Não foi possível iniciar a câmara.');}
       });
-    return ()=>{cancelled=true;void scanner.stop().catch(()=>{});};
-  },[onDetected]);
+    return ()=>{
+      cancelled=true;
+      void (async()=>{try{if(scanner.isScanning)await scanner.stop();}catch{}try{scanner.clear();}catch{}})();
+    };
+  },[]);
   return <div className="modal-backdrop"><section className="modal qr-scanner-modal">
     <div className="modal-head"><div><p className="eyebrow">REGISTO DE ENTRADA</p><h2>Ler QR Code do aluno</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Fechar"><X size={19}/></button></div>
     <p className="muted">Aponta a câmara traseira do equipamento ao QR Code do aluno.</p>
     <div id="gate-qr-reader" className="gate-qr-reader"/>
-    {starting&&!cameraError&&<p className="muted">A iniciar câmara…</p>}
+    {starting&&!cameraError&&!detected&&<p className="muted">A iniciar câmara…</p>}
+    {detected&&<p className="notice success"><Check size={16}/> QR Code lido. A validar e a registar a entrada…</p>}
     {cameraError&&<div className="notice error"><CircleAlert size={16}/><span>{cameraError} Confirma que autorizaste o acesso à câmara e que estás a utilizar HTTPS.</span></div>}
     <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>Fechar leitor</button></div>
   </section></div>;
+}
+
+function playQrFeedback(success:boolean){
+  try{
+    const AudioContextClass=window.AudioContext;
+    if(!AudioContextClass)return;
+    const context=new AudioContextClass();
+    const notes=success?[880,1174.66]:[220,165];
+    notes.forEach((frequency,index)=>{
+      const oscillator=context.createOscillator();
+      const gain=context.createGain();
+      oscillator.type=success?'sine':'square';
+      oscillator.frequency.value=frequency;
+      gain.gain.setValueAtTime(0.0001,context.currentTime+index*0.16);
+      gain.gain.exponentialRampToValueAtTime(success?0.16:0.11,context.currentTime+index*0.16+0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+index*0.16+0.13);
+      oscillator.connect(gain);gain.connect(context.destination);
+      oscillator.start(context.currentTime+index*0.16);
+      oscillator.stop(context.currentTime+index*0.16+0.14);
+    });
+    window.setTimeout(()=>void context.close().catch(()=>{}),650);
+  }catch{}
 }
 
 function formatPhoneDisplay(value?: string | null) { return value ? value.replace(/^\+351/, '').replace(/^\+/, '') : '—'; }
@@ -402,16 +435,21 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
 
 
   const handleQrDetected=useCallback(async(qrPayload:string)=>{
-    setShowQrScanner(false);
     setBusyId('qr-scan');
     try{
       const result=await request<{checkedIn:boolean;student:Student}>('/v1/attendance/qr-check-in',token,{method:'POST',body:JSON.stringify({qrPayload})});
-      setNotice({kind:'success',text:`${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
       setQuery('');
       await refresh('');
+      setNotice({kind:'success',text:`${result.student.full_name} — entrada registada com sucesso através do QR Code.`});
+      playQrFeedback(true);
     }catch(err){
       setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível validar o QR Code.'});
-    }finally{setBusyId('');}
+      playQrFeedback(false);
+    }finally{
+      setShowQrScanner(false);
+      setBusyId('');
+      window.setTimeout(()=>studentSearchRef.current?.focus(),100);
+    }
   },[token,refresh]);
 
   async function requestPickup(student: Student) {

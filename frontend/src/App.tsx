@@ -421,6 +421,13 @@ function App() {
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível criar o utilizador.' }); }
     finally { setGateUserBusy(false); }
   }
+  async function saveGateUserPhone(e: FormEvent) {
+    e.preventDefault(); if (!token || !editingGateUser) return;
+    try {
+      await request('/v1/users/' + editingGateUser.id, token, { method: 'PATCH', body: JSON.stringify({ phone: editingGateUser.phone || '' }) });
+      setEditingGateUser(null); setNotice({ kind: 'success', text: 'Telemóvel atualizado.' }); await loadGateUsers(token);
+    } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível atualizar o telemóvel.' }); }
+  }
   async function toggleGateUser(gateUser: GateUser) {
     if (!token) return;
     const action = gateUser.active ? 'desativar' : 'reativar';
@@ -643,6 +650,7 @@ function App() {
       <label>Password inicial<input type="password" autoComplete="new-password" minLength={12} value={gateUserForm.password} onChange={e=>setGateUserForm({...gateUserForm,password:e.target.value})} required /><small className="field-hint">Mínimo de 12 caracteres. Comunica a password à funcionária por um canal seguro.</small></label>
       <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowGateUser(false)}>Cancelar</button><button className="primary" disabled={gateUserBusy}><Plus size={16}/> {gateUserBusy ? "A criar…" : "Criar utilizador"}</button></div>
     </form></section></div>}
+    {editingGateUser && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingGateUser(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">DADOS DE ACESSO</p><h2>Editar utilizador da Portaria</h2></div><button className="icon-button" onClick={()=>setEditingGateUser(null)}><X size={19}/></button></div><form onSubmit={saveGateUserPhone} className="student-form"><label>Nome completo<input value={editingGateUser.full_name} disabled /></label><label>Email<input value={editingGateUser.email} disabled /></label><label>Telemóvel<input type="tel" value={editingGateUser.phone||''} onChange={e=>setEditingGateUser({...editingGateUser,phone:e.target.value})} placeholder="+351 9xx xxx xxx" required /></label><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditingGateUser(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {editing && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">EDITAR REGISTO</p><h2>Editar aluno</h2></div><button className="icon-button" onClick={()=>setEditing(null)}><X size={19}/></button></div><form onSubmit={saveEdit} className="student-form"><label>Número do aluno<input value={editing.student_number} disabled /></label><label>Nome completo<input value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})} required /></label><div className="form-row"><label>Ano<input value={editing.school_year} onChange={e=>setEditing({...editing,school_year:e.target.value})} required /></label><label>Turma<input value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})} required /></label></div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button><button className="primary"><Check size={16}/> Guardar alterações</button></div></form></section></div>}
     {showAdd && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAdd(false);}}><section className="modal"><div className="modal-head"><div><p className="eyebrow">NOVO REGISTO</p><h2>Adicionar aluno</h2></div><button className="icon-button" onClick={()=>setShowAdd(false)}><X size={19}/></button></div><form onSubmit={addStudent} className="student-form">
       <label>Número do aluno<input value={form.studentNumber} onChange={e=>setForm({...form,studentNumber:e.target.value})} required/></label>

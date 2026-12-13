@@ -148,20 +148,20 @@ app.patch('/v1/me',auth,async c=>{
 app.get('/v1/contacts',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query(`WITH contact_rows AS (
-    SELECT g.cc_lookup_hmac,g.full_name,g.phone,'guardian'::text AS person_role,s.id::text AS student_id,
+    SELECT g.cc_lookup_hmac,g.cc_encrypted,g.full_name,g.phone,'guardian'::text AS person_role,s.id::text AS student_id,
       s.student_number,s.full_name AS student_name,s.school_year,s.class_name
     FROM school_pickup.guardians g
     JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id
     JOIN school_pickup.students s ON s.id=sg.student_id
     WHERE g.school_id=$1 AND g.cc_lookup_hmac IS NOT NULL AND g.active=true
     UNION ALL
-    SELECT ap.cc_lookup_hmac,ap.full_name,ap.phone,'authorized'::text,s.id::text,
+    SELECT ap.cc_lookup_hmac,ap.cc_encrypted,ap.full_name,ap.phone,'authorized'::text,s.id::text,
       s.student_number,s.full_name,s.school_year,s.class_name
     FROM school_pickup.authorized_pickup_people ap
     JOIN school_pickup.students s ON s.id=ap.student_id
     WHERE ap.school_id=$1 AND ap.cc_lookup_hmac IS NOT NULL AND ap.active=true
   )
-  SELECT encode(cc_lookup_hmac,'hex') AS id,max(full_name) AS full_name,max(phone) AS phone,
+  SELECT encode(cc_lookup_hmac,'hex') AS id,max(full_name) AS full_name,max(phone) AS phone,bool_or(cc_encrypted IS NOT NULL) AS cc_available,
     string_agg(DISTINCT CASE person_role WHEN 'guardian' THEN 'Encarregado' ELSE 'Autorizado' END,', ') AS roles,
     string_agg(DISTINCT student_number,', ' ORDER BY student_number) AS students,
     jsonb_agg(DISTINCT jsonb_build_object('student_id',student_id,'student_number',student_number,
@@ -218,9 +218,10 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
   const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env),id=c.req.param('id');
   if(!/^[0-9a-f]{64}$/i.test(id))return json(c,{error:'Contacto inválido.'},400);
   const currentHash=Uint8Array.from((id.match(/.{1,2}/g)||[]).map((x:string)=>parseInt(x,16)));
-  const matches=await sql.query(`SELECT 1 FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2
-    UNION ALL SELECT 1 FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2 LIMIT 1`,[cl.school,currentHash]);
+  const matches=await sql.query(`SELECT cc_encrypted FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2
+    UNION ALL SELECT cc_encrypted FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND cc_lookup_hmac=$2`,[cl.school,currentHash]);
   if(!matches.length)return json(c,{error:'Contacto não encontrado.'},404);
+  if(!matches.some((row:any)=>row.cc_encrypted)&&!String(b.cc??'').trim())return json(c,{error:'Este contacto ainda não tem o CC guardado de forma segura. Introduz o Cartão de Cidadão para o disponibilizar à Portaria.'},400);
   const fullName=String(b.fullName??'').trim(),phone=String(b.phone??'').trim()?normalizePhone(String(b.phone)):null;
   const associations=Array.isArray(b.associations)?b.associations:[];
   const valid=associations.every((x:any)=>x&&typeof x.studentId==='string'&&['guardian','authorized'].includes(x.role));

@@ -110,3 +110,10 @@
 .guardian-pickup-pending{background:#eaf7f0!important;border-color:#cdebdc!important;color:#18764f!important;cursor:not-allowed!important;opacity:1!important}
 .guardian-pickup-status{font-size:11px;line-height:1.45;color:#56816d;margin:9px 2px 0}
 @media(max-width:650px){.guardian-pickup-status{font-size:10px;margin-top:8px}}
+
+.gate-pagination{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 2px 15px;border-top:1px solid #edf1f5;color:#8293a4;font-size:11px}
+.gate-pagination-controls{display:flex;align-items:center;gap:9px}
+.gate-pagination-controls strong{font-size:10px;color:#526b81;white-space:nowrap}
+.gate-pagination-controls button{font-size:10px;padding:8px 11px}
+.gate-pagination-controls button:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:650px){.gate-pagination{align-items:flex-start;flex-direction:column}.gate-pagination-controls{width:100%;justify-content:space-between}.gate-pagination-controls button{min-height:40px}}

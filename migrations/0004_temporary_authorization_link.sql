@@ -1,0 +1,1 @@
+ALTER TABLE school_pickup.pickup_authorizations ADD COLUMN IF NOT EXISTS token_encrypted text;

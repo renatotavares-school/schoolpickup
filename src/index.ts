@@ -963,7 +963,7 @@ app.post('/v1/attendance/check-out',auth,role('admin','gate'),async c=>{
 app.get('/v1/admin/reports/pickups',auth,role('admin'),async c=>{
  const cl=c.get('claims'),sql=db(c.env);
  const from=c.req.query('from')||'',to=c.req.query('to')||'',student=(c.req.query('student')||'').trim();
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to))return json(c,{error:'Indica uma data inicial e final válidas.'},400);
+ if(from.length!==10||to.length!==10||!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to))return json(c,{error:'Indica uma data inicial e final válidas.'},400);
  if(from>to)return json(c,{error:'A data inicial não pode ser posterior à data final.'},400);
  const school=await sql.query('SELECT timezone FROM school_pickup.schools WHERE id=$1',[cl.school]);
  const timezone=school[0]?.timezone||'Europe/Lisbon';

@@ -102,9 +102,14 @@ app.get('/v1/public/calls',async c=>{
     FROM school_pickup.pickup_requests pr
     JOIN school_pickup.students s ON s.id=pr.student_id
     WHERE pr.school_id='9fe4610b-bd6c-4749-aaff-0afa4f15a521'
-      AND s.active=true AND pr.at_gate_at IS NOT NULL
+      AND s.active=true
+      -- Include the full day's completed pickup history, not just requests still visible in the live queue.
+      -- A wait interval is measurable once the student reaches the gate; completed requests remain part of the day's average.
+      AND pr.status IN ('at_gate','completed')
+      AND pr.at_gate_at IS NOT NULL
       AND pr.requested_at >= ((now() AT TIME ZONE $1)::date::timestamp AT TIME ZONE $1)
       AND pr.requested_at < (((now() AT TIME ZONE $1)::date + INTERVAL '1 day')::timestamp AT TIME ZONE $1)
+      AND pr.at_gate_at >= ((now() AT TIME ZONE $1)::date::timestamp AT TIME ZONE $1)
       AND pr.at_gate_at < (((now() AT TIME ZONE $1)::date + INTERVAL '1 day')::timestamp AT TIME ZONE $1)
     GROUP BY s.school_year
     ORDER BY s.school_year`,[timezone]);

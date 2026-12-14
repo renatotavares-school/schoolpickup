@@ -959,6 +959,45 @@ app.post('/v1/attendance/check-out',auth,role('admin','gate'),async c=>{
   return json(c,{checkedOut:true,pickupPersonName:person[0].full_name});
 });
 
+
+app.get('/v1/admin/reports/pickups',auth,role('admin'),async c=>{
+ const cl=c.get('claims'),sql=db(c.env);
+ const from=c.req.query('from')||'',to=c.req.query('to')||'',student=(c.req.query('student')||'').trim();
+ if(from.length!==10||to.length!==10||!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to))return json(c,{error:'Indica uma data inicial e final válidas.'},400);
+ if(from>to)return json(c,{error:'A data inicial não pode ser posterior à data final.'},400);
+ const school=await sql.query('SELECT timezone FROM school_pickup.schools WHERE id=$1',[cl.school]);
+ const timezone=school[0]?.timezone||'Europe/Lisbon';
+ const rows=await sql.query(`
+   SELECT pr.id,pr.student_id,pr.status,pr.source,pr.requested_at,pr.at_gate_at,pr.completed_at,
+     pr.announced_count,pr.pickup_person_name,pr.pickup_person_role,
+     s.student_number,s.full_name,s.school_year,s.class_name,
+     (SELECT MIN(al.occurred_at) FROM school_pickup.audit_logs al
+       WHERE al.school_id=pr.school_id AND al.entity_type='pickup_request' AND al.entity_id=pr.id
+       AND al.action IN ('pickup.announced','pickup.announced_by_temporary_qr')) AS called_at,
+     EXISTS(SELECT 1 FROM school_pickup.audit_logs al
+       WHERE al.school_id=pr.school_id AND al.entity_type='pickup_request' AND al.entity_id=pr.id
+       AND al.action='pickup.at_gate_via_qr') AS arrival_via_qr,
+     (SELECT MAX(ae.occurred_at) FROM school_pickup.attendance_events ae
+       WHERE ae.school_id=pr.school_id AND ae.student_id=pr.student_id AND ae.event_type='check_in'
+         AND ae.occurred_at<=pr.requested_at
+         AND (ae.occurred_at AT TIME ZONE $4)::date=(pr.requested_at AT TIME ZONE $4)::date) AS entry_at,
+     (SELECT MIN(ae.occurred_at) FROM school_pickup.attendance_events ae
+       WHERE ae.school_id=pr.school_id AND ae.student_id=pr.student_id AND ae.event_type='check_out'
+         AND ae.occurred_at>=COALESCE(pr.completed_at,pr.at_gate_at,pr.requested_at)
+         AND (ae.occurred_at AT TIME ZONE $4)::date=(pr.requested_at AT TIME ZONE $4)::date) AS exit_at
+   FROM school_pickup.pickup_requests pr
+   JOIN school_pickup.students s ON s.id=pr.student_id
+   WHERE pr.school_id=$1
+     AND (pr.requested_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
+     AND ($5='' OR s.student_number ILIKE '%'||$5||'%' OR
+       translate(lower(s.full_name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')
+       LIKE '%'||translate(lower($5),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')||'%')
+   ORDER BY pr.requested_at DESC,s.full_name
+   LIMIT 1000
+ `,[cl.school,from,to,timezone,student]);
+ return json(c,{from,to,timezone,records:rows});
+});
+
 app.get('/v1/attendance/reports',auth,role('admin','gate'),async c=>{
  const cl=c.get('claims'),sql=db(c.env);
  const school=await sql.query('SELECT timezone FROM school_pickup.schools WHERE id=$1',[cl.school]);

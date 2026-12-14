@@ -509,3 +509,32 @@
  .public-calls-count{margin-bottom:12px}
  .public-calls-column .public-call-card{padding:14px}
 }
+
+
+/* Relatórios detalhados para Administração */
+.admin-reports{display:grid;gap:18px}
+.admin-report-filters{padding:18px}
+.admin-report-filters .filters{display:grid;grid-template-columns: minmax(150px,190px) minmax(150px,190px) minmax(220px,1fr) auto;align-items:end;gap:12px}
+.admin-report-filters label{display:grid;gap:7px;color:#526b80;font-size:12px;font-weight:700}
+.admin-report-filters input{min-height:42px;width:100%;box-sizing:border-box;border:1px solid #d5e0ea;border-radius:9px;padding:9px 11px;background:#fff;color:#203b55;font:inherit}
+.admin-report-filters .search-box{min-width:0}
+.admin-report-filters .primary{min-height:42px;white-space:nowrap}
+.admin-report-results .table-wrap{max-height:65vh;overflow:auto}
+.admin-report-row{cursor:pointer}
+.admin-report-row:hover{background:#f2f7fb}
+.admin-report-row:focus-visible{outline:2px solid #2876ad;outline-offset:-2px}
+.admin-report-detail{width:min(680px,calc(100vw - 32px))}
+.admin-report-detail-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 22px}
+.admin-report-detail-summary>span{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #e1e9f0;border-radius:10px;background:#f8fafc;min-width:0}
+.admin-report-detail-summary small{font-size:10px;color:#8293a4}
+.admin-report-detail-summary strong{font-size:12px;color:#29445c;overflow-wrap:anywhere}
+.admin-report-timeline{display:grid;gap:0;padding:4px 4px 10px}
+.admin-report-timeline>div{display:grid;grid-template-columns:18px 1fr;gap:12px;min-height:74px;position:relative}
+.admin-report-timeline>div:not(:last-child)>i:after{content:"";position:absolute;top:15px;bottom:-2px;left:7px;width:2px;background:#d9e5ee}
+.admin-report-timeline>div>i{position:relative;z-index:1;width:14px;height:14px;margin-top:3px;border-radius:50%;background:#e5eff7;border:3px solid #2876ad;box-sizing:border-box}
+.admin-report-timeline section{display:flex;flex-direction:column;gap:5px;padding-bottom:17px}
+.admin-report-timeline section strong{font-size:13px;color:#29445c}
+.admin-report-timeline time{font-size:12px;font-weight:700;color:#173b5b}
+.admin-report-timeline section small{font-size:11px;color:#71849a}
+@media(max-width:850px){.admin-report-filters .filters{grid-template-columns:1fr 1fr}.admin-report-filters .search-box{grid-column:1/-1}.admin-report-filters .primary{grid-column:1/-1;justify-content:center}}
+@media(max-width:560px){.admin-report-filters .filters{grid-template-columns:1fr}.admin-report-filters .search-box,.admin-report-filters .primary{grid-column:auto}.admin-report-detail-summary{grid-template-columns:1fr}.admin-report-results table{min-width:1050px}}

@@ -732,6 +732,54 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   </div>;
 }
 
+
+type AdminPickupRecord={id:string;student_id:string;status:string;source:string;requested_at:string;called_at:string|null;at_gate_at:string|null;completed_at:string|null;exit_at:string|null;entry_at:string|null;arrival_via_qr:boolean;announced_count:number;pickup_person_name:string|null;pickup_person_role:string|null;student_number:string;full_name:string;school_year:string;class_name:string};
+function AdminReports({token}:{token:string}){
+ const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'});
+ const [from,setFrom]=useState(today),[to,setTo]=useState(today),[student,setStudent]=useState('');
+ const [records,setRecords]=useState<AdminPickupRecord[]>([]),[selected,setSelected]=useState<AdminPickupRecord|null>(null);
+ const [loading,setLoading]=useState(false),[searched,setSearched]=useState(false),[error,setError]=useState('');
+ const load=useCallback(async()=>{
+  setLoading(true);setError('');
+  try{const p=new URLSearchParams({from,to,student:student.trim()});const data=await request<{records:AdminPickupRecord[]}>('/v1/admin/reports/pickups?'+p.toString(),token);setRecords(data.records||[]);setSearched(true);}
+  catch(e){setError(e instanceof Error?e.message:'Não foi possível carregar o histórico.');}
+  finally{setLoading(false);}
+ },[token,from,to,student]);
+ const dateTime=(value:string|null|undefined)=>value?new Date(value).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+ const time=(value:string|null|undefined)=>value?new Date(value).toLocaleTimeString('pt-PT',{timeZone:'Europe/Lisbon',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+ const duration=(start:string|null|undefined,end:string|null|undefined)=>{if(!start||!end)return '—';const seconds=Math.max(0,Math.round((new Date(end).getTime()-new Date(start).getTime())/1000));const m=Math.floor(seconds/60),s=seconds%60;return m?m+' min '+s+' s':s+' s';};
+ const origin=(r:AdminPickupRecord)=>r.source==='guardian_app'?'Perfil do Encarregado':r.source==='third_party_qr'?'QR Code de autorização temporária':'Verbalmente na Portaria';
+ const status=(s:string)=>s==='completed'?'Concluída':s==='cancelled'?'Cancelada':s==='at_gate'?'Na Portaria':s==='announced'?'Chamada':s==='pending'?'Pendente':s;
+ return <div className="admin-reports">
+  <div className="gate-reports-intro"><div><p className="eyebrow">ADMINISTRAÇÃO · RELATÓRIOS</p><h2>Histórico de recolhas</h2><p>Pesquisa movimentos por data, intervalo de datas e aluno. Seleciona um registo para consultar a cronologia completa.</p></div><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
+  <section className="panel admin-report-filters"><div className="filters">
+   <label>Data inicial<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+   <label>Data final<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+   <div className="search-box"><Search size={17}/><input value={student} onChange={e=>setStudent(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void load();}} placeholder="Nome ou número do aluno"/></div>
+   <button className="primary" onClick={()=>void load()} disabled={loading||!from||!to}><Search size={16}/>{loading?'A pesquisar…':'Pesquisar'}</button>
+  </div></section>
+  {error&&<div className="notice error">{error}</div>}
+  <section className="panel admin-report-results"><div className="panel-heading"><div><h2>Registos encontrados</h2><p>{searched?records.length+' registo(s)':'Define os filtros e seleciona Pesquisar.'}</p></div></div>
+   <div className="table-wrap"><table><thead><tr><th>Data</th><th>N.º aluno</th><th>Aluno</th><th>Ano / Turma</th><th>Entrada</th><th>Chamada</th><th>Saída</th><th>Origem</th><th>Estado</th></tr></thead><tbody>
+    {loading?<tr><td colSpan={9} className="empty">A consultar histórico…</td></tr>:records.length?records.map(r=><tr key={r.id} className="admin-report-row" tabIndex={0} role="button" onClick={()=>setSelected(r)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(r);}}}><td>{dateTime(r.requested_at).slice(0,10)}</td><td>{r.student_number}</td><td className="student-name">{r.full_name}</td><td>{r.school_year} · {r.class_name}</td><td>{time(r.entry_at)}</td><td>{time(r.called_at)}</td><td>{time(r.exit_at||r.completed_at)}</td><td>{origin(r)}</td><td><span className={'status '+(r.status==='completed'?'present':r.status==='cancelled'?'absent':'')}>{status(r.status)}</span></td></tr>):<tr><td colSpan={9} className="empty">{searched?'Não foram encontrados registos para os filtros selecionados.':'Sem resultados para apresentar.'}</td></tr>}
+   </tbody></table></div>
+   {records.length===1000&&<p className="muted" style={{padding:'0 18px 14px'}}>Foram apresentados os primeiros 1.000 registos. Reduz o intervalo ou filtra por aluno.</p>}
+  </section>
+  {selected&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null);}}><section className="modal admin-report-detail">
+   <div className="modal-head"><div><p className="eyebrow">DETALHE DO MOVIMENTO</p><h2>{selected.full_name}</h2><p className="muted">N.º {selected.student_number} · {selected.school_year} ano · Turma {selected.class_name}</p></div><button className="icon-button" onClick={()=>setSelected(null)} aria-label="Fechar"><X size={19}/></button></div>
+   <div className="admin-report-detail-summary"><span><small>Data</small><strong>{dateTime(selected.requested_at).slice(0,10)}</strong></span><span><small>Estado</small><strong>{status(selected.status)}</strong></span><span><small>Origem</small><strong>{origin(selected)}</strong></span></div>
+   <div className="admin-report-timeline">
+    <div><i/><section><strong>Entrada no colégio</strong><time>{dateTime(selected.entry_at)}</time></section></div>
+    <div><i/><section><strong>Pedido de recolha</strong><time>{dateTime(selected.requested_at)}</time><small>Responsável: {selected.pickup_person_name||'Não identificado'}</small></section></div>
+    <div><i/><section><strong>Chamada do aluno</strong><time>{dateTime(selected.called_at)}</time><small>{selected.announced_count>1?'Número de anúncios: '+selected.announced_count:'Primeira chamada registada'}</small></section></div>
+    <div><i/><section><strong>Chegada à Portaria</strong><time>{dateTime(selected.at_gate_at)}</time><small>{selected.arrival_via_qr?'Chegada confirmada através de QR Code':'Confirmação manual na Portaria'}</small><small>Tempo desde o pedido: {duration(selected.requested_at,selected.at_gate_at)}</small></section></div>
+    <div><i/><section><strong>Confirmação da saída</strong><time>{dateTime(selected.exit_at||selected.completed_at)}</time><small>Tempo na Portaria: {duration(selected.at_gate_at,selected.exit_at||selected.completed_at)}</small></section></div>
+   </div>
+   <div className="modal-actions"><button className="secondary" onClick={()=>setSelected(null)}>Fechar</button></div>
+  </section></div>}
+ </div>;
+}
+
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('sp_guardian_token') || sessionStorage.getItem('sp_token') || '');
   const [user, setUser] = useState<User | null>(null);
@@ -760,7 +808,7 @@ function App() {
   const [contactStudents,setContactStudents]=useState<ContactStudent[]>([]);
   const [editingContact,setEditingContact]=useState<Contact|null>(null);
   const [showContactForm,setShowContactForm]=useState(false);
-  const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'>('students');
+  const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'|'reports'>('students');
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [contactForm,setContactForm]=useState({fullName:'',cc:'',phone:'',associations:[] as {studentId:string;role:'guardian'|'authorized'}[]});
   const [contactSearch,setContactSearch]=useState('');
@@ -1046,10 +1094,11 @@ function App() {
       <button type="button" className={"nav-item "+(activeSection==="students"?"active":"")} onClick={()=>{setActiveSection("students");setMobileMenuOpen(false);}}><GraduationCap size={18}/> Gestão de alunos</button>
       <button type="button" className={"nav-item "+(activeSection==="gate"?"active":"")} onClick={()=>{setActiveSection("gate");setMobileMenuOpen(false);}}><LogIn size={18}/> Utilizadores de Portaria</button>
       <button type="button" className={"nav-item "+(activeSection==="contacts"?"active":"")} onClick={()=>{setActiveSection("contacts");setMobileMenuOpen(false);}}><Users size={18}/> Encarregados e autorizados</button>
+      <button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':'Gestão de encarregados e autorizados'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':activeSection==='contacts'?'Gestão de encarregados e autorizados':'Relatórios'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         {activeSection==='students'&&<><div className="stats-grid">
@@ -1083,6 +1132,7 @@ function App() {
             {visibleContacts.length?visibleContacts.map(contact=><tr key={contact.id}><td className="student-name">{contact.full_name}</td><td>{contact.roles}</td><td>{contact.students||'—'}</td><td>{formatPhoneDisplay(contact.phone)}</td><td><button className="secondary small-action" onClick={()=>{setEditingContact({...contact,cc:''} as any);setContactSearch('');setNewContactStudent('');setNewContactRole('guardian');}}>Editar dados</button></td></tr>):<tr><td colSpan={5} className="empty">{contacts.length?'Não foram encontradas pessoas para esta pesquisa.':'Ainda não existem pessoas registadas.'}</td></tr>}</tbody></table></div>
           <div className="table-footer admin-student-pagination"><span>{filteredContacts.length?((contactPage-1)*contactsPerPage+1):0}–{Math.min(contactPage*contactsPerPage,filteredContacts.length)} de {filteredContacts.length} pessoas</span><div className="pagination-controls"><label>Mostrar <select value={contactsPerPage} onChange={e=>setContactsPerPage(Number(e.target.value))}><option value={10}>10</option><option value={50}>50</option><option value={100}>100</option></select> linhas</label><button type="button" className="secondary small-action" disabled={contactPage<=1} onClick={()=>setContactPage(p=>p-1)}>Anterior</button><span>Página {contactPage} de {contactPageCount}</span><button type="button" className="secondary small-action" disabled={contactPage>=contactPageCount} onClick={()=>setContactPage(p=>p+1)}>Seguinte</button></div></div>
         </section>}
+        {user.role==='admin'&&activeSection==='reports'&&<AdminReports token={token}/>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>
     </main>

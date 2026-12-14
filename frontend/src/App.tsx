@@ -751,6 +751,7 @@ function AdminReports({token}:{token:string}){
  const origin=(r:AdminPickupRecord)=>r.source==='guardian_app'?'Perfil do Encarregado':r.source==='third_party_qr'?'QR Code de autorização temporária':'Verbalmente na Portaria';
  const status=(s:string)=>s==='completed'?'Concluída':s==='cancelled'?'Cancelada':s==='at_gate'?'Na Portaria':s==='announced'?'Chamada':s==='pending'?'Pendente':s;
  return <div className="admin-reports">
+  <GateReports token={token}/>
   <div className="gate-reports-intro"><div><p className="eyebrow">ADMINISTRAÇÃO · RELATÓRIOS</p><h2>Histórico de recolhas</h2><p>Pesquisa movimentos por data, intervalo de datas e aluno. Seleciona um registo para consultar a cronologia completa.</p></div><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Atualizar</button></div>
   <section className="panel admin-report-filters"><div className="filters">
    <label>Data inicial<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>

@@ -559,3 +559,16 @@
 .quick-entry-panel .table-wrap table{table-layout:auto;width:100%}
 .quick-entry-panel .table-wrap th:last-child,.quick-entry-panel .table-wrap td:last-child{min-width:260px}
 .quick-entry-panel .gate-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Entradas rápidas: menu recolhido e navegação compacta */
+.quick-entry-collapsed .sidebar{transform:translateX(-100%);transition:transform .2s ease}
+.quick-entry-collapsed .main-area{margin-left:0}
+.quick-entry-collapsed .mobile-menu-toggle{display:inline-flex}
+.quick-entry-collapsed .mobile-menu-backdrop{display:none;position:fixed;inset:0;z-index:39;width:100%;height:100%;border:0;background:#071b2db0;padding:0}
+.quick-entry-collapsed.mobile-menu-open .sidebar{transform:translateX(0);z-index:40}
+.quick-entry-collapsed.mobile-menu-open .mobile-menu-backdrop{display:block}
+.quick-entry-breadcrumb{display:flex;align-items:center;gap:12px}
+.quick-entry-breadcrumb .quick-entry-home{margin-left:auto;min-width:104px;min-height:48px;font-size:15px;font-weight:800}
+.quick-entry-panel .table-wrap table{table-layout:auto;width:100%}
+.quick-entry-panel .table-wrap th:last-child,.quick-entry-panel .table-wrap td:last-child{min-width:260px}
+.quick-entry-panel .gate-actions{display:flex;gap:8px;flex-wrap:wrap}

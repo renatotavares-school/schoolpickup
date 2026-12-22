@@ -589,3 +589,16 @@
  .gate-topbar-title h1{font-size:18px;line-height:1.2}
  .topbar:has(.gate-topbar-title) .top-actions{margin-left:auto;flex:0 0 auto}
 }
+
+/* Entradas rápidas: botão Início inline sem alargar o ecrã */
+.quick-entry-breadcrumb>span{display:flex;align-items:center;gap:10px;min-width:0}
+.quick-entry-breadcrumb .quick-entry-home{margin-left:0;min-width:88px;min-height:42px;padding:0 14px}
+.quick-entry-breadcrumb{min-width:0;flex-wrap:wrap}
+.gate-refresh-dot-inline{position:static!important;flex:0 0 12px;margin-left:0}
+@media(max-width:650px){
+ .quick-entry-breadcrumb{gap:8px;flex-wrap:nowrap}
+ .quick-entry-breadcrumb>span{font-size:16px;gap:7px;white-space:nowrap}
+ .quick-entry-breadcrumb .quick-entry-home{min-width:70px;min-height:38px;padding:0 10px;font-size:12px}
+ .quick-entry-collapsed .top-actions{gap:8px}
+ .quick-entry-collapsed .gate-refresh-dot-inline{display:inline-flex!important;align-items:center;justify-content:center;width:12px;height:12px;min-width:12px;padding:0}
+}

@@ -553,3 +553,7 @@
 .quick-entry-breadcrumb{display:flex;align-items:center;gap:12px;margin-bottom:16px;color:#526b80;font-weight:700}
 .quick-entry-breadcrumb .small-action{min-height:34px}
 @media(max-width:600px){.quick-entry-panel{padding:14px}.quick-entry-tile-grid{gap:10px}.quick-entry-tile{min-height:125px;padding:14px}.quick-entry-tile strong{font-size:17px}.quick-entry-tile-arrow{right:12px}}
+
+/* Navegação de ano na seleção de turmas */
+.quick-entry-breadcrumb .small-action{min-height:48px;padding:0 20px;font-size:15px;font-weight:700;border-radius:12px}
+.quick-entry-breadcrumb>span{font-size:21px;font-weight:800;color:#526b80}

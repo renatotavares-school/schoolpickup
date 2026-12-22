@@ -696,6 +696,24 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     } finally {setBusyId('');}
   }
 
+  function renderQuickEntryPickupActions(student:Student) {
+    const activePickup=queue.find(item=>item.id===student.pickup_request_id)
+      || queue.find(item=>item.student_id===student.id);
+    if(!student.is_inside)return <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>;
+    if(!activePickup) {
+      return <div className="gate-actions">
+        <button className="primary small-action" disabled={busyId===student.id||!!student.pickup_pending} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button>
+        <button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void openQuickExit(student)}><LogOut size={14}/> Saída direta</button>
+      </div>;
+    }
+    return <div className="gate-actions">
+      {activePickup.status==='pending'&&<button className="secondary small-action" disabled={busyId===activePickup.id} onClick={()=>void announce(activePickup)}><Volume2 size={14}/> Chamar</button>}
+      {activePickup.status==='announced'&&<button className="secondary small-action" disabled={busyId===activePickup.id} onClick={()=>void confirmAtGate(activePickup)}><Check size={14}/> Na Portaria</button>}
+      {activePickup.status==='at_gate'&&<button className="primary small-action" disabled={busyId===activePickup.id} onClick={()=>void openConfirmExit(activePickup)}><Check size={14}/> Confirmar saída</button>}
+      <button className="secondary small-action cancel-pickup" disabled={busyId===activePickup.id} onClick={()=>setConfirmCancel(activePickup)}><X size={14}/> Cancelar</button>
+    </div>;
+  }
+
   async function complete(item: GateQueueItem) {
     setBusyId(item.id);
     try {
@@ -732,7 +750,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
             {!quickEntryLoading&&!quickEntryStudents.length&&<div className="gate-mobile-empty">Não existem alunos ativos neste ano.</div>}
           </section>:<section className="panel quick-entry-panel">
             <div className="quick-entry-breadcrumb"><button type="button" className="secondary small-action" onClick={()=>setQuickEntryClass('')}>‹ Turmas</button><span>{quickEntryYear}.º Ano · Turma {quickEntryClass}<button type="button" className="secondary small-action quick-entry-home" onClick={()=>{setQuickEntryYear('');setQuickEntryClass('');setQuickEntryStudents([]);}}>Início</button></span></div>
-                        <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Estado</th><th>Ações</th></tr></thead><tbody>{quickEntryStudents.filter(student=>student.class_name===quickEntryClass).length?quickEntryStudents.filter(student=>student.class_name===quickEntryClass).map(student=><tr key={student.id}><td className="student-name">{student.full_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside?<div className="gate-actions">{student.pickup_status==='announced'?<button className="primary small-action" disabled={busyId===student.id} onClick={()=>void confirmQuickEntryAtGate(student)}><Check size={14}/> Na Portaria</button>:student.pickup_pending?<button className="primary small-action" disabled><Check size={14}/> {student.pickup_status==='at_gate'?'Na Portaria':'Pedido já efetuado'}</button>:<button className="primary small-action" disabled={busyId===student.id} onClick={()=>void requestPickup(student)}><Megaphone size={14}/> Pedir chamada</button>}<button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void openQuickExit(student)}><LogOut size={14}/> Saída direta</button></div>:<button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>):<tr><td colSpan={4} className="empty">Não existem alunos nesta turma.</td></tr>}</tbody></table></div>
+                        <div className="table-wrap"><table><thead><tr><th>Nome</th><th>Estado</th><th>Ações</th></tr></thead><tbody>{quickEntryStudents.filter(student=>student.class_name===quickEntryClass).length?quickEntryStudents.filter(student=>student.class_name===quickEntryClass).map(student=><tr key={student.id}><td className="student-name">{student.full_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{renderQuickEntryPickupActions(student)}</td></tr>):<tr><td colSpan={4} className="empty">Não existem alunos nesta turma.</td></tr>}</tbody></table></div>
           </section>}
         </div>
         </>:<>

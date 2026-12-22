@@ -250,7 +250,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
   const [fixedPeople,setFixedPeople]=useState<any[]>([]);
   const [temporaryAuthorizations,setTemporaryAuthorizations]=useState<any[]>([]);
   const [authorizationLoading,setAuthorizationLoading]=useState(false);
-  const [fixedForm,setFixedForm]=useState({fullName:'',cc:'',studentIds:[] as string[]});
+  const [fixedForm,setFixedForm]=useState({fullName:'',cc:'',phone:'',studentIds:[] as string[]});
   const [fixedBusy,setFixedBusy]=useState(false);
   const [studentQr,setStudentQr]=useState<{student:GuardianStudent;image:string}|null>(null);
   const [studentQrLoading,setStudentQrLoading]=useState('');
@@ -299,7 +299,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
     e.preventDefault();setFixedBusy(true);
     try{
       await request('/v1/guardian/authorized-people',token,{method:'POST',body:JSON.stringify(fixedForm)});
-      setFixedForm({fullName:'',cc:'',studentIds:[]});setNotice({kind:'success',text:'Autorizado fixo adicionado.'});await refreshAuthorizations();
+      setFixedForm({fullName:'',cc:'',phone:'',studentIds:[]});setNotice({kind:'success',text:'Autorizado fixo adicionado.'});await refreshAuthorizations();
     }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível adicionar o autorizado.'});}
     finally{setFixedBusy(false);}
   }
@@ -375,7 +375,7 @@ function GuardianDashboard({token,user,logout}:{token:string;user:User;logout:()
           <div className="guardian-section-heading"><div><p className="eyebrow">GESTÃO FAMILIAR</p><h2>Gestão de autorizações</h2><p>Gere as pessoas autorizadas a levantar os teus alunos.</p></div><button className="secondary" onClick={()=>{setTemporaryForm({fullName:'',phone:'',cc:'',authorizedDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),studentIds:[]});setTemporaryLink('');setShowTemporaryAuth(true);}}><Plus size={16}/> Nova autorização temporária</button></div>
           {authorizationLoading?<div className="guardian-loading"><span className="loading-dot"/>A carregar autorizações…</div>:<>
             <article className="guardian-student-card" style={{marginBottom:20}}><div className="guardian-section-heading"><div><h3>Autorizados fixos</h3><p>Pessoas que podem levantar os alunos de forma permanente.</p></div></div>
-              <form className="student-form" onSubmit={addFixedPerson}><label>Nome completo<input value={fixedForm.fullName} onChange={e=>setFixedForm({...fixedForm,fullName:e.target.value})} required/></label><label>Cartão de Cidadão<input value={fixedForm.cc} onChange={e=>setFixedForm({...fixedForm,cc:e.target.value})} required/></label><div className="association-list"><h3>Alunos autorizados</h3>{students.map(st=><label key={st.id} style={{display:'flex',gap:10,alignItems:'center'}}><input type="checkbox" checked={fixedForm.studentIds.includes(st.id)} onChange={e=>setFixedForm({...fixedForm,studentIds:e.target.checked?[...fixedForm.studentIds,st.id]:fixedForm.studentIds.filter(id=>id!==st.id)})}/>{st.full_name}</label>)}</div><div className="modal-actions"><button className="primary" disabled={fixedBusy||!fixedForm.studentIds.length}>{fixedBusy?'A guardar…':'Adicionar autorizado fixo'}</button></div></form>
+              <form className="student-form" onSubmit={addFixedPerson}><label>Nome completo<input value={fixedForm.fullName} onChange={e=>setFixedForm({...fixedForm,fullName:e.target.value})} required/></label><label>Cartão de Cidadão<input value={fixedForm.cc} onChange={e=>setFixedForm({...fixedForm,cc:e.target.value})} required/></label><label>Telemóvel<input type="tel" value={fixedForm.phone} onChange={e=>setFixedForm({...fixedForm,phone:e.target.value})} required/></label><div className="association-list"><h3>Alunos autorizados</h3>{students.map(st=><label key={st.id} style={{display:'flex',gap:10,alignItems:'center'}}><input type="checkbox" checked={fixedForm.studentIds.includes(st.id)} onChange={e=>setFixedForm({...fixedForm,studentIds:e.target.checked?[...fixedForm.studentIds,st.id]:fixedForm.studentIds.filter(id=>id!==st.id)})}/>{st.full_name}</label>)}</div><div className="modal-actions"><button className="primary" disabled={fixedBusy||!fixedForm.studentIds.length}>{fixedBusy?'A guardar…':'Adicionar autorizado fixo'}</button></div></form>
               <div className="guardian-student-grid">{fixedPeople.map(person=><article className="guardian-student-card" key={person.id}><h3>{person.full_name}</h3><p>{(person.students||[]).map((st:any)=>st.full_name).join(', ')}</p><button className="secondary" onClick={()=>void removeFixedPerson(person.id)}><Trash2 size={15}/> Remover</button></article>)}</div>{!fixedPeople.length&&<p className="muted">Ainda não existem autorizados fixos.</p>}
             </article>
             <article className="guardian-student-card"><div className="guardian-section-heading"><div><h3>Autorizações temporárias</h3><p>Consulta as autorizações atuais e o respetivo histórico.</p></div></div>

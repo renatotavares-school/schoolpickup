@@ -667,3 +667,33 @@
  }
  .quick-entry-panel .table-wrap td:last-child{min-width:132px!important}
 }
+
+/* Entradas rápidas: tabela e ações cabem na largura do smartphone */
+@media(max-width:650px){
+ .quick-entry-panel{padding:10px!important;min-width:0!important;overflow:hidden}
+ .quick-entry-panel .table-wrap{width:100%;max-width:100%;overflow-x:hidden!important}
+ .quick-entry-panel .table-wrap table{
+   width:100%!important;min-width:0!important;max-width:100%!important;
+   table-layout:fixed!important;border-collapse:collapse
+ }
+ .quick-entry-panel .table-wrap th,
+ .quick-entry-panel .table-wrap td{padding:9px 5px!important;min-width:0!important;overflow-wrap:anywhere}
+ .quick-entry-panel .table-wrap th:nth-child(1),
+ .quick-entry-panel .table-wrap td:nth-child(1){width:27%!important}
+ .quick-entry-panel .table-wrap th:nth-child(2),
+ .quick-entry-panel .table-wrap td:nth-child(2){width:18%!important}
+ .quick-entry-panel .table-wrap th:nth-child(3),
+ .quick-entry-panel .table-wrap td:nth-child(3){width:55%!important}
+ .quick-entry-panel .table-wrap th{font-size:10px!important;letter-spacing:.04em}
+ .quick-entry-panel .table-wrap td.student-name{font-size:12px!important;line-height:1.25}
+ .quick-entry-panel .table-wrap td .status{font-size:10px!important;padding:4px 5px!important;white-space:normal}
+ .quick-entry-panel .gate-actions{width:100%;gap:5px!important}
+ .quick-entry-panel .gate-actions button,
+ .quick-entry-panel .table-wrap td:last-child>button{
+   width:100%!important;min-width:0!important;max-width:100%!important;
+   min-height:38px!important;padding:7px 5px!important;gap:5px!important;
+   font-size:11px!important;line-height:1.2!important;border-radius:9px;
+ }
+ .quick-entry-panel .gate-actions button svg,
+ .quick-entry-panel .table-wrap td:last-child>button svg{width:14px;height:14px;flex:0 0 14px}
+}

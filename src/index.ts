@@ -387,16 +387,16 @@ app.get('/v1/guardian/authorized-people',auth,role('guardian'),async c=>{
 });
 app.post('/v1/guardian/authorized-people',auth,role('guardian'),async c=>{
  const cl=c.get('claims'),b=await c.req.json<any>(),sql=db(c.env);
- const fullName=String(b.fullName??'').trim(),cc=String(b.cc??'').trim(),studentIds=Array.isArray(b.studentIds)?[...new Set(b.studentIds.map((x:any)=>String(x)))]:[];
- if(!fullName||!cc||!studentIds.length)return json(c,{error:'Nome, Cartão de Cidadão e pelo menos um aluno são obrigatórios.'},400);
+ const fullName=String(b.fullName??'').trim(),cc=String(b.cc??'').trim(),phone=normalizePhone(String(b.phone??'')),studentIds=Array.isArray(b.studentIds)?[...new Set(b.studentIds.map((x:any)=>String(x)))]:[];
+ if(!fullName||!cc||!phone||!studentIds.length)return json(c,{error:'Nome, Cartão de Cidadão, telemóvel e pelo menos um aluno são obrigatórios.'},400);
  if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'A gestão de autorizações ainda não está configurada.'},503);
  const own=await sql.query(`SELECT count(DISTINCT s.id)::int AS count FROM school_pickup.guardians g JOIN school_pickup.student_guardians sg ON sg.guardian_id=g.id JOIN school_pickup.students s ON s.id=sg.student_id WHERE g.user_id=$1 AND g.school_id=$2 AND g.active=true AND s.active=true AND s.id=ANY($3::uuid[])`,[cl.sub,cl.school,studentIds]);
  if(!own.length||own[0].count!==studentIds.length)return json(c,{error:'Um ou mais alunos não estão associados à tua conta.'},403);
  const encrypted=await encryptCC(cc,c.env.CC_LOOKUP_SECRET),digest=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
  for(const studentId of studentIds){
   const found=await sql.query('SELECT id FROM school_pickup.authorized_pickup_people WHERE school_id=$1 AND student_id=$2 AND cc_lookup_hmac=$3 LIMIT 1',[cl.school,studentId,digest]);
-  if(found.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET full_name=$1,cc_encrypted=$2,active=true WHERE id=$3',[fullName,encrypted,found[0].id]);
-  else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,cc_encrypted,cc_lookup_hmac,active) VALUES($1,$2,$3,$4,$5,true)',[cl.school,studentId,fullName,encrypted,digest]);
+  if(found.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET full_name=$1,phone=$2,cc_encrypted=$3,active=true WHERE id=$4',[fullName,phone,encrypted,found[0].id]);
+  else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_encrypted,cc_lookup_hmac,active) VALUES($1,$2,$3,$4,$5,$6,true)',[cl.school,studentId,fullName,phone,encrypted,digest]);
  }
  await audit(sql,cl.school,cl.sub,'guardian.authorized_person.created','authorized_pickup_person',null,{studentCount:studentIds.length});
  return json(c,{ok:true},201);

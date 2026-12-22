@@ -408,7 +408,11 @@ function GateReports({token}:{token:string}){
 }
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
-  const [activeSection,setActiveSection]=useState<'operations'|'reports'>('operations');
+  const [activeSection,setActiveSection]=useState<'operations'|'quick-entry'|'reports'>('operations');
+  const [quickEntryYear,setQuickEntryYear]=useState('');
+  const [quickEntryClass,setQuickEntryClass]=useState('');
+  const [quickEntryStudents,setQuickEntryStudents]=useState<Student[]>([]);
+  const [quickEntryLoading,setQuickEntryLoading]=useState(false);
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [studentPage, setStudentPage] = useState(1);
@@ -543,6 +547,13 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
+  async function loadQuickEntryYear(year:string) {
+    setQuickEntryYear(year);setQuickEntryClass('');setQuickEntryStudents([]);setQuickEntryLoading(true);
+    try {const data=await request<{students:Student[]}>('/v1/students?year='+encodeURIComponent(year),token);setQuickEntryStudents(data.students||[]);}
+    catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar os alunos deste ano.'});}
+    finally{setQuickEntryLoading(false);}
+  }
+
   async function checkIn(student: Student) {
     setQuickStudent(null);
     setQuery('');
@@ -674,15 +685,37 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>
-      <div className="nav-label">PORTARIA</div><button type="button" className={"nav-item "+(activeSection==="operations"?"active":"")} onClick={()=>{setActiveSection("operations");setMobileMenuOpen(false);}}><Users size={18}/> Operações</button><button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
+      <div className="nav-label">PORTARIA</div><button type="button" className={"nav-item "+(activeSection==="operations"?"active":"")} onClick={()=>{setActiveSection("operations");setMobileMenuOpen(false);}}><Users size={18}/> Operações</button><button type="button" className={"nav-item "+(activeSection==="quick-entry"?"active":"")} onClick={()=>{setActiveSection("quick-entry");setQuickEntryYear("");setQuickEntryClass("");setQuickEntryStudents([]);setMobileMenuOpen(false);}}><ScanLine size={18}/> Entradas rápidas</button><button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'P').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Portaria'}</strong><span>Portaria</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>Recolha de alunos</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div><button type="button" className="gate-refresh-dot" title="Atualização automática a cada 15 segundos" aria-label="Atualização automática a cada 15 segundos"><i/></button>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DA PORTARIA</p><h1>{activeSection==="quick-entry"?"Entradas rápidas":activeSection==="reports"?"Relatórios de entradas":"Recolha de alunos"}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button type="button" className="icon-button gate-logout-button" title="Terminar sessão" aria-label="Terminar sessão" onClick={logout}><LogOut size={19}/><span>Terminar sessão</span></button></div><button type="button" className="gate-refresh-dot" title="Atualização automática a cada 15 segundos" aria-label="Atualização automática a cada 15 segundos"><i/></button>
 </header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}><span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-        {activeSection==="reports"?<GateReports token={token}/>:<>
+        {activeSection==="reports"?<GateReports token={token}/>:activeSection==="quick-entry"?<>
+        <div className="quick-entry-page">
+          <div className="gate-qr-top"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button></div>
+          {quickEntryYear===''?<section className="panel quick-entry-panel">
+            <div className="panel-heading"><div><p className="eyebrow">ENTRADAS RÁPIDAS</p><h2>Seleciona o ano de escolaridade</h2><p>Escolhe o ano para consultar as turmas e os respetivos alunos.</p></div></div>
+            <div className="quick-entry-tile-grid">{['1','2','3','4'].map(year=><button type="button" className="quick-entry-tile" key={year} onClick={()=>void loadQuickEntryYear(year)}><span className="quick-entry-tile-icon"><GraduationCap size={25}/></span><strong>{year}.º Ano</strong><small>Ver turmas</small><span className="quick-entry-tile-arrow">›</span></button>)}</div>
+          </section>:quickEntryClass===''?<section className="panel quick-entry-panel">
+            <div className="quick-entry-breadcrumb"><button type="button" className="secondary small-action" onClick={()=>{setQuickEntryYear('');setQuickEntryClass('');setQuickEntryStudents([]);}}>‹ Anos</button><span>{quickEntryYear}.º Ano</span></div>
+            <div className="panel-heading"><div><p className="eyebrow">ENTRADAS RÁPIDAS</p><h2>Seleciona a turma</h2><p>{quickEntryLoading?'A carregar turmas…':'Turmas do '+quickEntryYear+'.º ano'}</p></div></div>
+            {quickEntryLoading?<div className="gate-mobile-empty">A carregar turmas…</div>:<div className="quick-entry-tile-grid">{Array.from(new Set(quickEntryStudents.map(student=>student.class_name))).sort((a,b)=>a.localeCompare(b,'pt-PT',{numeric:true})).map(className=><button type="button" className="quick-entry-tile quick-entry-class-tile" key={className} onClick={()=>setQuickEntryClass(className)}><span className="quick-entry-tile-icon"><Users size={24}/></span><strong>Turma {className}</strong><small>{quickEntryStudents.filter(student=>student.class_name===className).length} alunos</small><span className="quick-entry-tile-arrow">›</span></button>)}</div>}
+            {!quickEntryLoading&&!quickEntryStudents.length&&<div className="gate-mobile-empty">Não existem alunos ativos neste ano.</div>}
+          </section>:<section className="panel quick-entry-panel">
+            <div className="quick-entry-breadcrumb"><button type="button" className="secondary small-action" onClick={()=>setQuickEntryClass('')}>‹ Turmas</button><span>{quickEntryYear}.º Ano · Turma {quickEntryClass}</span></div>
+            <div className="panel-heading"><div><p className="eyebrow">ENTRADAS RÁPIDAS</p><h2>Alunos da turma {quickEntryClass}</h2><p>{quickEntryStudents.filter(student=>student.class_name===quickEntryClass).length} alunos</p></div></div>
+            <div className="gate-mobile-students">{quickEntryStudents.filter(student=>student.class_name===quickEntryClass).map(student=><article className="gate-mobile-card" key={student.id}>
+              <div className="gate-mobile-card-head"><strong>{student.full_name}</strong><span className={student.is_inside?'present':'absent'}>{student.is_inside?'Na escola':'Fora'}</span></div>
+              <p>N.º {student.student_number} · {student.school_year} ano · Turma {student.class_name}</p>
+              <div className="gate-mobile-actions">{student.is_inside?<><button className="primary" disabled={busyId===student.id||!!student.pickup_pending} onClick={()=>void requestPickup(student)}>{student.pickup_pending?<Check size={17}/>:<Megaphone size={17}/>} {student.pickup_pending?'Pedido já efetuado':'Chamar aluno'}</button><button className="secondary" disabled={busyId===student.id} onClick={()=>void openQuickExit(student)}><LogOut size={17}/> Saída direta</button></>:<button className="primary" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={17}/> Registar entrada</button>}</div>
+            </article>)}</div>
+            <div className="table-wrap"><table><thead><tr><th>N.º aluno</th><th>Nome</th><th>Estado</th><th>Ações</th></tr></thead><tbody>{quickEntryStudents.filter(student=>student.class_name===quickEntryClass).length?quickEntryStudents.filter(student=>student.class_name===quickEntryClass).map(student=><tr key={student.id}><td className="number-cell">{student.student_number}</td><td className="student-name">{student.full_name}</td><td><span className={`status ${student.is_inside?'present':'absent'}`}>{student.is_inside?'Na escola':'Fora'}</span></td><td>{student.is_inside?<div className="gate-actions"><button className="primary small-action" disabled={busyId===student.id||!!student.pickup_pending} onClick={()=>void requestPickup(student)}>{student.pickup_pending?<Check size={14}/>:<Megaphone size={14}/>} {student.pickup_pending?'Pedido já efetuado':'Pedir chamada'}</button><button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void openQuickExit(student)}><LogOut size={14}/> Saída direta</button></div>:<button className="secondary small-action" disabled={busyId===student.id} onClick={()=>void checkIn(student)}><LogIn size={14}/> Registar entrada</button>}</td></tr>):<tr><td colSpan={4} className="empty">Não existem alunos nesta turma.</td></tr>}</tbody></table></div>
+          </section>}
+        </div>
+        </>:<>
         <div className="stats-grid gate-stats">
           <div className="stat-card"><span>Alunos dentro da escola</span><strong>{insideCount}</strong><small>Presenças registadas</small></div>
           <div className="stat-card"><span>À espera de recolha</span><strong>{queue.length}</strong><small>Pedidos pendentes ou anunciados</small></div>

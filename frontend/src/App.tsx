@@ -697,7 +697,6 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
         <div className="quick-entry-page">
           <div className="gate-qr-top"><button type="button" className="primary gate-qr-button" onClick={()=>setShowQrScanner(true)} disabled={busyId==='qr-scan'}><ScanLine size={17}/> Ler QR Code</button></div>
           {quickEntryYear===''?<section className="panel quick-entry-panel">
-            <div className="panel-heading"><div><p className="eyebrow">ENTRADAS RÁPIDAS</p><h2>Seleciona o ano de escolaridade</h2><p>Escolhe o ano para consultar as turmas e os respetivos alunos.</p></div></div>
             <div className="quick-entry-tile-grid">{['1','2','3','4'].map(year=><button type="button" className="quick-entry-tile" key={year} onClick={()=>void loadQuickEntryYear(year)}><span className="quick-entry-tile-icon"><GraduationCap size={25}/></span><strong>{year}.º Ano</strong><small>Ver turmas</small><span className="quick-entry-tile-arrow">›</span></button>)}</div>
           </section>:quickEntryClass===''?<section className="panel quick-entry-panel">
             <div className="quick-entry-breadcrumb"><button type="button" className="secondary small-action" onClick={()=>{setQuickEntryYear('');setQuickEntryClass('');setQuickEntryStudents([]);}}>‹ Anos</button><span>{quickEntryYear}.º Ano</span></div>

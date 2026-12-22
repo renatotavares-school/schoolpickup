@@ -1022,6 +1022,19 @@ app.get('/v1/attendance/inside',auth,role('admin','gate'),async c=>{
   const rows=await sql.query('SELECT student_id,student_number,full_name,school_year,class_name,last_attendance_at FROM school_pickup.student_presence WHERE school_id=$1 AND is_inside=true ORDER BY full_name',[cl.school]);
   return json(c,{students:rows});
 });
+app.get('/v1/admin/settings',auth,role('admin','gate'),async c=>{
+ const cl=c.get('claims'),sql=db(c.env);
+ const rows=await sql.query('SELECT recall_interval_minutes FROM school_pickup.school_settings WHERE school_id=$1',[cl.school]);
+ return json(c,{recallIntervalMinutes:Number(rows[0]?.recall_interval_minutes??1)});
+});
+app.patch('/v1/admin/settings',auth,role('admin'),async c=>{
+ const cl=c.get('claims'),b=await c.req.json<any>(),minutes=Number(b.recallIntervalMinutes);
+ if(!Number.isInteger(minutes)||minutes<1||minutes>60)return json(c,{error:'O tempo de re-chamada deve ser um número inteiro entre 1 e 60 minutos.'},400);
+ const sql=db(c.env);
+ await sql.query('INSERT INTO school_pickup.school_settings(school_id,recall_interval_minutes,updated_at) VALUES($1,$2,now()) ON CONFLICT(school_id) DO UPDATE SET recall_interval_minutes=EXCLUDED.recall_interval_minutes,updated_at=now()',[cl.school,minutes]);
+ await audit(sql,cl.school,cl.sub,'school.settings.updated','school_settings',cl.school,{recallIntervalMinutes:minutes});
+ return json(c,{recallIntervalMinutes:minutes});
+});
 app.get('/v1/audit',auth,role('admin'),async c=>{
   const cl=c.get('claims'),sql=db(c.env);
   const rows=await sql.query('SELECT action,entity_type,entity_id,metadata,occurred_at FROM school_pickup.audit_logs WHERE school_id=$1 ORDER BY occurred_at DESC LIMIT 200',[cl.school]);

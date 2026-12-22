@@ -681,7 +681,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally { setBusyId(''); }
   }
 
-  return <div className={`app-shell ${mobileMenuOpen?'mobile-menu-open':''}`}>
+  return <div className={`app-shell ${activeSection==='quick-entry'?'quick-entry-collapsed ':''}${mobileMenuOpen?'mobile-menu-open':''}`}>
     <button type="button" className="mobile-menu-backdrop" aria-label="Fechar menu" onClick={()=>setMobileMenuOpen(false)}/>
     <aside className="sidebar">
       <div className="sidebar-brand"><div className="brand-mark small"><GraduationCap size={22}/></div><div><strong>School Pickup</strong><span>Colégio do Sardão</span></div></div>

@@ -553,3 +553,11 @@
 .quick-entry-breadcrumb{display:flex;align-items:center;gap:12px;margin-bottom:16px;color:#526b80;font-weight:700}
 .quick-entry-breadcrumb .small-action{min-height:34px}
 @media(max-width:600px){.quick-entry-panel{padding:14px}.quick-entry-tile-grid{gap:10px}.quick-entry-tile{min-height:125px;padding:14px}.quick-entry-tile strong{font-size:17px}.quick-entry-tile-arrow{right:12px}}
+
+/* No ecrã de entradas rápidas, a navegação começa recolhida em qualquer tamanho */
+.quick-entry-collapsed .sidebar{transform:translateX(-100%);transition:transform .2s ease}
+.quick-entry-collapsed .main-area{margin-left:0}
+.quick-entry-collapsed .mobile-menu-toggle{display:inline-flex}
+.quick-entry-collapsed .mobile-menu-backdrop{display:none;position:fixed;inset:0;z-index:39;width:100%;height:100%;border:0;background:#071b2db0;padding:0}
+.quick-entry-collapsed.mobile-menu-open .sidebar{transform:translateX(0);z-index:40}
+.quick-entry-collapsed.mobile-menu-open .mobile-menu-backdrop{display:block}

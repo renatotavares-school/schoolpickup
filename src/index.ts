@@ -550,6 +550,8 @@ app.get('/v1/students',auth,role('admin','gate','guardian'),async c=>{
         AND active_pr.status IN ('pending','announced','at_gate')) AS pickup_pending,
       (SELECT active_pr.status FROM school_pickup.pickup_requests active_pr WHERE active_pr.student_id=s.id AND active_pr.school_id=s.school_id
         AND active_pr.status IN ('pending','announced','at_gate') ORDER BY active_pr.requested_at DESC LIMIT 1) AS pickup_status,
+      (SELECT active_pr.id FROM school_pickup.pickup_requests active_pr WHERE active_pr.student_id=s.id AND active_pr.school_id=s.school_id
+        AND active_pr.status IN ('pending','announced','at_gate') ORDER BY active_pr.requested_at DESC LIMIT 1) AS pickup_request_id,
       (NOT EXISTS(SELECT 1 FROM school_pickup.attendance_events ae WHERE ae.student_id=s.id)
        AND NOT EXISTS(SELECT 1 FROM school_pickup.pickup_requests pr WHERE pr.student_id=s.id)) AS deletable
       FROM school_pickup.students s LEFT JOIN school_pickup.student_presence p ON p.student_id=s.id

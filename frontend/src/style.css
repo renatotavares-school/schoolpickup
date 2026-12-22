@@ -579,3 +579,13 @@
  .quick-entry-collapsed .profile-settings-button span{display:none}
  .quick-entry-collapsed .profile-settings-button svg{width:19px;height:19px}
 }
+
+/* Melhor espaçamento entre o menu e o título da Portaria */
+.gate-topbar-title{min-width:0;margin-left:12px;flex:1}
+.gate-topbar-title .eyebrow,.gate-topbar-title h1{white-space:normal}
+@media(max-width:650px){
+ .topbar:has(.gate-topbar-title){justify-content:flex-start;gap:14px}
+ .gate-topbar-title{margin-left:4px;flex:1}
+ .gate-topbar-title h1{font-size:18px;line-height:1.2}
+ .topbar:has(.gate-topbar-title) .top-actions{margin-left:auto;flex:0 0 auto}
+}

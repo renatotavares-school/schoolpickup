@@ -424,6 +424,12 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
+  useEffect(()=>{
+    if(notice?.kind!=='success'||!/(entrada registada|entradas registadas)/i.test(notice.text))return;
+    const timer=window.setTimeout(()=>setNotice(current=>current===notice?null:current),3000);
+    return ()=>window.clearTimeout(timer);
+  },[notice]);
+
   const [quickStudent, setQuickStudent] = useState<Student | null>(null);
   const [confirmExit, setConfirmExit] = useState<GateQueueItem | null>(null);
   const [pickupPeople,setPickupPeople]=useState<PickupPerson[]>([]);

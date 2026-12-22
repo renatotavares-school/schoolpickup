@@ -408,7 +408,7 @@ function GateReports({token}:{token:string}){
 }
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
-  const [activeSection,setActiveSection]=useState<'operations'|'quick-entry'|'reports'>('operations');
+  const [activeSection,setActiveSection]=useState<'operations'|'quick-entry'|'reports'>('quick-entry');
   const [quickEntryYear,setQuickEntryYear]=useState('');
   const [quickEntryClass,setQuickEntryClass]=useState('');
   const [quickEntryStudents,setQuickEntryStudents]=useState<Student[]>([]);

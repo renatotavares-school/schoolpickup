@@ -129,15 +129,17 @@ app.post('/v1/auth/register-guardian',async c=>{
   if(password.length<12)return json(c,{error:'A password deve ter pelo menos 12 caracteres.'},400);
   if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'O registo ainda não está configurado.'},503);
   const sql=db(c.env),hash=await ccDigest(cc,c.env.CC_LOOKUP_SECRET);
-  const guardianMatches=await sql.query('SELECT id,school_id FROM school_pickup.guardians WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
-  const authorizedMatches=await sql.query('SELECT id,school_id FROM school_pickup.authorized_pickup_people WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
+  const guardianMatches=await sql.query('SELECT id,school_id,phone FROM school_pickup.guardians WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
+  const authorizedMatches=await sql.query('SELECT id,school_id,phone FROM school_pickup.authorized_pickup_people WHERE cc_lookup_hmac=$1 AND active=true',[hash]);
   const matches=[...guardianMatches,...authorizedMatches];
-  if(!matches.length)return json(c,{error:'Não encontrámos este Cartão de Cidadão na relação de encarregados ou autorizados permanentes da escola. Confirma os dados com a secretaria.'},404);
+  if(!matches.length)return json(c,{error:'Não foi possível criar a conta. Contacta a secretaria.'},400);
   const schoolIds=[...new Set(matches.map((m:any)=>m.school_id))];
-  if(schoolIds.length!==1)return json(c,{error:'Os dados estão associados a mais do que uma escola. Contacta a secretaria.'},409);
+  if(schoolIds.length!==1)return json(c,{error:'Não foi possível criar a conta. Contacta a secretaria.'},400);
   const schoolId=schoolIds[0];
+  const phoneMatches=matches.some((person:any)=>person.school_id===schoolId&&normalizePhone(String(person.phone??''))===phone);
+  if(!phoneMatches)return json(c,{error:'Não foi possível criar a conta. Contacta a secretaria.'},400);
   const duplicate=await sql.query('SELECT id FROM school_pickup.app_users WHERE lower(email)=lower($1) OR phone=$2 LIMIT 1',[email,phone]);
-  if(duplicate.length)return json(c,{error:'Já existe uma conta com este email ou telemóvel. Inicia sessão ou contacta a escola.'},409);
+  if(duplicate.length)return json(c,{error:'Não foi possível criar a conta. Contacta a secretaria.'},400);
   const credentials=await hashPassword(password);
   try{
     const created=await sql.query(`INSERT INTO school_pickup.app_users(auth_subject,email,phone,full_name,role)
@@ -152,7 +154,7 @@ app.post('/v1/auth/register-guardian',async c=>{
     const claims:Claims={sub:user.id,school:schoolId,role:'guardian',exp:Math.floor(Date.now()/1000)+ttl};
     return json(c,{token:await sign(claims,c.env.JWT_SECRET),expiresIn:ttl,user:{id:user.id,name:user.full_name,role:user.role,schoolId,email:user.email,phone:user.phone}},201);
   }catch(e:any){
-    if(e?.code==='23505')return json(c,{error:'Já existe uma conta com este email ou Cartão de Cidadão.'},409);
+    if(e?.code==='23505')return json(c,{error:'Não foi possível criar a conta. Contacta a secretaria.'},400);
     throw e;
   }
 });

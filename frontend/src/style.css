@@ -602,3 +602,21 @@
  .quick-entry-collapsed .top-actions{gap:8px}
  .quick-entry-collapsed .gate-refresh-dot-inline{display:inline-flex!important;align-items:center;justify-content:center;width:12px;height:12px;min-width:12px;padding:0}
 }
+
+/* Popup de identificação do responsável: ajustar à largura e altura reais do smartphone */
+.pickup-person-modal{box-sizing:border-box;width:min(480px,calc(100vw - 36px));max-width:100%;min-width:0}
+.pickup-person-modal *{box-sizing:border-box}
+.pickup-person-modal .pickup-person-select,.pickup-person-modal .pickup-person-select select{width:100%;max-width:100%;min-width:0}
+.pickup-person-modal .pickup-person-select select{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:650px){
+ .modal-backdrop:has(.pickup-person-modal){padding:12px;place-items:center}
+ .pickup-person-modal{width:calc(100vw - 24px);max-width:440px;padding:18px 16px;border-radius:12px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+ .pickup-person-modal .modal-head{gap:10px;margin-bottom:16px}
+ .pickup-person-modal .modal-head>div{min-width:0;flex:1}
+ .pickup-person-modal .modal-head h2{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+ .pickup-person-modal>p{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+ .pickup-person-modal .pickup-person-select label{font-size:12px}
+ .pickup-person-modal .pickup-person-select select{height:auto;min-height:44px;padding:9px 30px 9px 10px;font-size:13px;white-space:normal}
+ .pickup-person-modal .modal-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+ .pickup-person-modal .modal-actions button{flex:1 1 130px;min-width:0;white-space:normal}
+}

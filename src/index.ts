@@ -277,11 +277,13 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
   const students=await sql.query('SELECT id FROM school_pickup.students WHERE school_id=$1 AND id=ANY($2::uuid[])',[cl.school,studentIds]);
   if(students.length!==studentIds.length)return json(c,{error:'Um ou mais alunos selecionados não foram encontrados.'},400);
   let newHash=currentHash;
+  let newEncrypted:Uint8Array|null=null;
   if(String(b.cc??'').trim()){
     if(!c.env.CC_LOOKUP_SECRET||c.env.CC_LOOKUP_SECRET.length<32)return json(c,{error:'Configuração de identificação em falta.'},503);
     const changedHash=await ccDigest(String(b.cc).trim(),c.env.CC_LOOKUP_SECRET);
     if(!changedHash)return json(c,{error:'Cartão de Cidadão inválido.'},400);
     newHash=Uint8Array.from(changedHash);
+    newEncrypted=await encryptCC(String(b.cc).trim(),c.env.CC_LOOKUP_SECRET);
   }
   try{
     const guardianRows=await sql.query('SELECT id,user_id FROM school_pickup.guardians WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash]);
@@ -298,19 +300,19 @@ app.patch('/v1/contacts/:id',auth,role('admin'),async c=>{
     }
     if(guardianAssociations.length){
       let guardianId=guardianRows[0]?.id;
-      if(guardianId)await sql.query('UPDATE school_pickup.guardians SET full_name=$3,phone=$4,cc_lookup_hmac=$5,active=true WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,fullName,phone,newHash]);
-      else {const g=await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,phone,cc_lookup_hmac,user_id,active) VALUES($1,$2,$3,$4,$5,true) RETURNING id',[cl.school,fullName,phone,newHash,linkedUserId]);guardianId=g[0].id;}
+      if(guardianId)await sql.query('UPDATE school_pickup.guardians SET full_name=$3,phone=$4,cc_lookup_hmac=$5,cc_encrypted=COALESCE($6,cc_encrypted),active=true WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,fullName,phone,newHash,newEncrypted]);
+      else {const g=await sql.query('INSERT INTO school_pickup.guardians(school_id,full_name,phone,cc_lookup_hmac,cc_encrypted,user_id,active) VALUES($1,$2,$3,$4,$5,$6,true) RETURNING id',[cl.school,fullName,phone,newHash,newEncrypted,linkedUserId]);guardianId=g[0].id;}
       await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=$1',[guardianId]);
       await sql.query("INSERT INTO school_pickup.student_guardians(student_id,guardian_id,relationship_label) SELECT unnest($1::uuid[]),$2,'encarregado' ON CONFLICT DO NOTHING",[guardianAssociations,guardianId]);
     }else if(guardianRows.length){
       await sql.query('DELETE FROM school_pickup.student_guardians WHERE guardian_id=ANY($1::uuid[])',[guardianRows.map((x:any)=>x.id)]);
-      await sql.query('UPDATE school_pickup.guardians SET active=false,cc_lookup_hmac=$3,full_name=$4,phone=$5 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,fullName,phone]);
+      await sql.query('UPDATE school_pickup.guardians SET active=false,cc_lookup_hmac=$3,cc_encrypted=COALESCE($4,cc_encrypted),full_name=$5,phone=$6 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,newEncrypted,fullName,phone]);
     }
-    if(authorizedRows.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=false,cc_lookup_hmac=$3,full_name=$4,phone=$5 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,fullName,phone]);
+    if(authorizedRows.length)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=false,cc_lookup_hmac=$3,cc_encrypted=COALESCE($4,cc_encrypted),full_name=$5,phone=$6 WHERE school_id=$1 AND cc_lookup_hmac=$2',[cl.school,currentHash,newHash,newEncrypted,fullName,phone]);
     for(const studentId of authorizedAssociations){
       const existing=authorizedRows.find((x:any)=>x.student_id===studentId);
-      if(existing)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=true,full_name=$2,phone=$3,cc_lookup_hmac=$4,user_id=$5 WHERE id=$1',[existing.id,fullName,phone,newHash,linkedUserId]);
-      else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_lookup_hmac,user_id,active) VALUES($1,$2,$3,$4,$5,$6,true)',[cl.school,studentId,fullName,phone,newHash,linkedUserId]);
+      if(existing)await sql.query('UPDATE school_pickup.authorized_pickup_people SET active=true,full_name=$2,phone=$3,cc_lookup_hmac=$4,cc_encrypted=COALESCE($5,cc_encrypted),user_id=$6 WHERE id=$1',[existing.id,fullName,phone,newHash,newEncrypted,linkedUserId]);
+      else await sql.query('INSERT INTO school_pickup.authorized_pickup_people(school_id,student_id,full_name,phone,cc_lookup_hmac,cc_encrypted,user_id,active) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[cl.school,studentId,fullName,phone,newHash,newEncrypted,linkedUserId]);
     }
     const linkedUsers=[...guardianRows.map((x:any)=>x.user_id),...authorizedRows.map((x:any)=>x.user_id)].filter(Boolean);
     if(linkedUsers.length)await sql.query('UPDATE school_pickup.app_users SET full_name=$2,phone=$3 WHERE id=ANY($1::uuid[])',[linkedUsers,fullName,phone]);

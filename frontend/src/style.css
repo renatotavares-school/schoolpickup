@@ -572,3 +572,10 @@
 .quick-entry-panel .table-wrap table{table-layout:auto;width:100%}
 .quick-entry-panel .table-wrap th:last-child,.quick-entry-panel .table-wrap td:last-child{min-width:260px}
 .quick-entry-panel .gate-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+@media(max-width:650px){
+ .quick-entry-collapsed .topbar h1{font-size:16px;line-height:1.15;max-width:145px}
+ .quick-entry-collapsed .profile-settings-button{width:42px;height:42px;min-width:42px;padding:0;justify-content:center;gap:0;font-size:0}
+ .quick-entry-collapsed .profile-settings-button span{display:none}
+ .quick-entry-collapsed .profile-settings-button svg{width:19px;height:19px}
+}

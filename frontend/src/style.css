@@ -645,3 +645,25 @@
  .modal-backdrop .pickup-person-modal .modal-actions button{width:100%;min-width:0;max-width:100%;white-space:normal}
  .modal-backdrop .pickup-person-modal .pickup-person-select select{width:100%;min-width:0;max-width:100%}
 }
+
+/* Entradas rápidas: ações da tabela empilhadas em smartphones */
+@media(max-width:650px){
+ .quick-entry-panel .gate-actions{
+   display:flex!important;
+   flex-direction:column!important;
+   align-items:stretch!important;
+   gap:6px!important;
+   width:100%;
+ }
+ .quick-entry-panel .gate-actions button,
+ .quick-entry-panel .table-wrap td:last-child>button{
+   display:flex;
+   width:100%!important;
+   max-width:100%;
+   min-width:0!important;
+   justify-content:center;
+   white-space:normal;
+   text-align:center;
+ }
+ .quick-entry-panel .table-wrap td:last-child{min-width:132px!important}
+}

@@ -409,6 +409,7 @@ function GateReports({token}:{token:string}){
 function GateDashboard({ token, user, logout }: { token: string; user: User; logout: () => void }) {
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [activeSection,setActiveSection]=useState<'operations'|'quick-entry'|'reports'>('quick-entry');
+  const [recallIntervalMinutes,setRecallIntervalMinutes]=useState(1);
   const [quickEntryYear,setQuickEntryYear]=useState('');
   const [quickEntryClass,setQuickEntryClass]=useState('');
   const [quickEntryStudents,setQuickEntryStudents]=useState<Student[]>([]);
@@ -475,6 +476,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     const timer = window.setInterval(() => { void refresh(); }, 15000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+  useEffect(()=>{void request<{recallIntervalMinutes:number}>('/v1/admin/settings',token).then(v=>setRecallIntervalMinutes(v.recallIntervalMinutes||1)).catch(()=>{});},[token]);
   useEffect(() => {
     const timer = window.setInterval(async () => {
       const activeQueue = queueRef.current.filter(item=>item.status!=='at_gate');
@@ -486,14 +488,12 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
           try {
             await request(`/v1/pickups/${item.id}/announce`, token, { method: 'POST' });
             speakStudentCall(item, false);
-          } catch (err) {
-            // A request cancelled or completed since the last refresh is simply skipped.
-          }
+          } catch (err) {}
         }
       } finally { repeatBusyRef.current = false; }
-    }, 60000);
+    }, recallIntervalMinutes*60000);
     return () => window.clearInterval(timer);
-  }, [token]);
+  }, [token,recallIntervalMinutes]);
 
   function speakStudentCall(student: Pick<Student, 'full_name'|'school_year'|'class_name'>, cancelCurrent = true) {
     if (!('speechSynthesis' in window)) return;
@@ -880,8 +880,18 @@ function App() {
   const [contactStudents,setContactStudents]=useState<ContactStudent[]>([]);
   const [editingContact,setEditingContact]=useState<Contact|null>(null);
   const [showContactForm,setShowContactForm]=useState(false);
-  const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'|'reports'>('students');
+  const [activeSection,setActiveSection]=useState<'students'|'gate'|'contacts'|'reports'|'settings'>('students');
   const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+  const [recallIntervalMinutes,setRecallIntervalMinutes]=useState('1');
+  const [settingsBusy,setSettingsBusy]=useState(false);
+
+  useEffect(()=>{if(activeSection==='settings'){void request<{recallIntervalMinutes:number}>('/v1/admin/settings',token).then(v=>setRecallIntervalMinutes(String(v.recallIntervalMinutes))).catch(err=>setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível carregar as configurações.'}));}},[activeSection,token]);
+  async function saveAdminSettings(e:FormEvent){
+    e.preventDefault();setSettingsBusy(true);
+    try{const result=await request<{recallIntervalMinutes:number}>('/v1/admin/settings',token,{method:'PATCH',body:JSON.stringify({recallIntervalMinutes:Number(recallIntervalMinutes)})});setRecallIntervalMinutes(String(result.recallIntervalMinutes));setNotice({kind:'success',text:'Configurações guardadas.'});}
+    catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível guardar as configurações.'});}
+    finally{setSettingsBusy(false);}
+  }
   const [contactForm,setContactForm]=useState({fullName:'',cc:'',phone:'',associations:[] as {studentId:string;role:'guardian'|'authorized'}[]});
   const [contactSearch,setContactSearch]=useState('');
   const [newContactStudent,setNewContactStudent]=useState('');
@@ -1167,10 +1177,11 @@ function App() {
       <button type="button" className={"nav-item "+(activeSection==="gate"?"active":"")} onClick={()=>{setActiveSection("gate");setMobileMenuOpen(false);}}><LogIn size={18}/> Utilizadores de Portaria</button>
       <button type="button" className={"nav-item "+(activeSection==="contacts"?"active":"")} onClick={()=>{setActiveSection("contacts");setMobileMenuOpen(false);}}><Users size={18}/> Encarregados e autorizados</button>
       <button type="button" className={"nav-item "+(activeSection==="reports"?"active":"")} onClick={()=>{setActiveSection("reports");setMobileMenuOpen(false);}}><FileText size={18}/> Relatórios</button>
+      <button type="button" className={"nav-item "+(activeSection==="settings"?"active":"")} onClick={()=>{setActiveSection("settings");setMobileMenuOpen(false);}}><BookOpen size={18}/> Configurações</button>
       <div className="sidebar-bottom"><div className="avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</div><div className="user-meta"><strong>{user.name || 'Administrador'}</strong><span>Administrador</span></div><button className="icon-button" title="Terminar sessão" onClick={logout}><LogOut size={18}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':activeSection==='contacts'?'Gestão de encarregados e autorizados':'Relatórios'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu-toggle" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={()=>setMobileMenuOpen(!mobileMenuOpen)}><Menu size={21}/></button><div><p className="eyebrow">PAINEL DE ADMINISTRAÇÃO</p><h1>{activeSection==='students'?'Gestão de alunos':activeSection==='gate'?'Gestão de utilizadores da Portaria':activeSection==='contacts'?'Gestão de encarregados e autorizados':activeSection==='reports'?'Relatórios':'Configurações'}</h1></div><div className="top-actions"><span className="school-pill"><ShieldCheck size={15}/> Colégio do Sardão</span><ProfileSettings token={token} user={user} onUpdated={phone=>{user.phone=phone;}}/><button className="avatar top-avatar">{(user.name || 'R').slice(0,1).toUpperCase()}</button></div></header>
       <section className="content">
         {notice && <div className={`notice ${notice.kind}`}>{notice.kind==='success'?<Check size={17}/>:<CircleAlert size={17}/>}<span>{notice.text}</span><button className="notice-close" onClick={()=>setNotice(null)}><X size={15}/></button></div>}
         {activeSection==='students'&&<><div className="stats-grid">
@@ -1205,6 +1216,7 @@ function App() {
           <div className="table-footer admin-student-pagination"><span>{filteredContacts.length?((contactPage-1)*contactsPerPage+1):0}–{Math.min(contactPage*contactsPerPage,filteredContacts.length)} de {filteredContacts.length} pessoas</span><div className="pagination-controls"><label>Mostrar <select value={contactsPerPage} onChange={e=>setContactsPerPage(Number(e.target.value))}><option value={10}>10</option><option value={50}>50</option><option value={100}>100</option></select> linhas</label><button type="button" className="secondary small-action" disabled={contactPage<=1} onClick={()=>setContactPage(p=>p-1)}>Anterior</button><span>Página {contactPage} de {contactPageCount}</span><button type="button" className="secondary small-action" disabled={contactPage>=contactPageCount} onClick={()=>setContactPage(p=>p+1)}>Seguinte</button></div></div>
         </section>}
         {user.role==='admin'&&activeSection==='reports'&&<AdminReports token={token}/>}
+        {user.role==='admin'&&activeSection==='settings'&&<section className="panel"><div className="panel-heading"><div><h2>Configurações</h2><p>Define os parâmetros de funcionamento da aplicação.</p></div></div><form className="student-form" onSubmit={saveAdminSettings}><label>Tempo de re-chamada (minutos)<input type="number" min="1" max="60" step="1" value={recallIntervalMinutes} onChange={e=>setRecallIntervalMinutes(e.target.value)} required/><small>Intervalo entre chamadas automáticas dos alunos que continuam à espera.</small></label><div className="modal-actions"><button className="primary" disabled={settingsBusy||!/^\\d+$/.test(recallIntervalMinutes)||Number(recallIntervalMinutes)<1||Number(recallIntervalMinutes)>60}>{settingsBusy?'A guardar…':'Guardar configurações'}</button></div></form></section>}
         <p className="footnote"><ShieldCheck size={14}/> Os dados de identificação são utilizados no backend para correspondência segura e não são apresentados na interface.</p>
       </section>
     </main>

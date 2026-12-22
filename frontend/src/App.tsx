@@ -709,8 +709,8 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     return <div className="gate-actions">
       {activePickup.status==='pending'&&<button className="secondary small-action" disabled={busyId===activePickup.id} onClick={()=>void announce(activePickup)}><Volume2 size={14}/> Chamar</button>}
       {activePickup.status==='announced'&&<button className="secondary small-action" disabled={busyId===activePickup.id} onClick={()=>void confirmAtGate(activePickup)}><Check size={14}/> Na Portaria</button>}
-      {activePickup.status==='at_gate'&&<button className="primary small-action" disabled={busyId===activePickup.id} onClick={()=>void openConfirmExit(activePickup)}><Check size={14}/> Confirmar saída</button>}
-      <button className="secondary small-action cancel-pickup" disabled={busyId===activePickup.id} onClick={()=>setConfirmCancel(activePickup)}><X size={14}/> Cancelar</button>
+      <button className="primary small-action" disabled={busyId===activePickup.id} onClick={()=>void openConfirmExit(activePickup)}><Check size={14}/> Confirmar saída</button>
+      <button className="secondary small-action cancel-pickup" disabled={busyId===activePickup.id} onClick={()=>setConfirmCancel(activePickup)}><X size={14}/> Cancelar chamada</button>
     </div>;
   }
 

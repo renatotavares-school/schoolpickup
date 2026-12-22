@@ -542,7 +542,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       setQuickStudent(null);
       setQuery('');
       focusStudentSearch();
-      await refresh('');
+      await Promise.all([refresh(''),refreshQuickEntryStudents()]);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a saída.' }); }
     finally { setBusyId(''); }
   }
@@ -554,6 +554,16 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     finally{setQuickEntryLoading(false);}
   }
 
+  async function refreshQuickEntryStudents() {
+    if(!quickEntryYear)return;
+    try {
+      const data=await request<{students:Student[]}>('/v1/students?year='+encodeURIComponent(quickEntryYear),token);
+      setQuickEntryStudents(data.students||[]);
+    } catch(err) {
+      setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível atualizar a lista de entradas rápidas.'});
+    }
+  }
+
   async function checkIn(student: Student) {
     setQuickStudent(null);
     setQuery('');
@@ -562,7 +572,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
     try {
       await request('/v1/attendance/check-in', token, { method: 'POST', body: JSON.stringify({ studentId: student.id }) });
       setNotice({ kind: 'success', text: `${student.full_name}: entrada registada.` });
-      await refresh('');
+      await Promise.all([refresh(''),refreshQuickEntryStudents()]);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível registar a entrada.' }); }
     finally { setBusyId(''); }
   }
@@ -629,7 +639,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       await request(`/v1/pickups/${created.request.id}/announce`,token,{method:'POST'});
       speakStudentCall(pendingGateCall);
       setNotice({kind:'success',text:`${pendingGateCall.full_name} chamado. Responsável pela recolha: ${person.full_name}.`});
-      setPendingGateCall(null);setSelectedPickupPerson('');setPickupPeople([]);setQuery('');focusStudentSearch();await refresh('');
+      setPendingGateCall(null);setSelectedPickupPerson('');setPickupPeople([]);setQuery('');focusStudentSearch();await Promise.all([refresh(''),refreshQuickEntryStudents()]);
     }catch(err){setNotice({kind:'error',text:err instanceof Error?err.message:'Não foi possível criar a chamada.'});}
     finally{setBusyId('');}
   }
@@ -676,7 +686,7 @@ function GateDashboard({ token, user, logout }: { token: string; user: User; log
       setConfirmExit(null);
       setQueue(current => current.filter(queueItem => queueItem.id !== item.id));
       setQuery('');
-      await refresh('');
+      await Promise.all([refresh(''),refreshQuickEntryStudents()]);
     } catch (err) { setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Não foi possível confirmar a saída.' }); }
     finally { setBusyId(''); }
   }
